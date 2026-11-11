@@ -1,0 +1,125 @@
+GALLINERODESK 0.10.0
+Instalacion y actualizaciones en otra PC de la misma red
+
+Este paquete contiene la version normal para Windows x64, el instalador,
+GitHub CLI oficial y las herramientas para autorizar las actualizaciones.
+No necesitas instalar .NET, Git ni copiar el codigo fuente.
+
+NECESITAS
+
+- Windows 10 u 11 de 64 bits y una cuenta normal de Windows.
+- Internet para autorizar GitHub y recibir las actualizaciones.
+- Acceso a jesusrc20/gallinerodesk en GitHub, que sigue siendo privado.
+  Usa tu cuenta jesusrc20 o una cuenta a la que hayas dado acceso.
+- Para la conexion local, ambos equipos deben estar en la misma red.
+
+1. LLEVAR EL PAQUETE A LA OTRA PC
+
+Copia GallineroDesk-Otra-PC-0.10.0-x64.zip por USB, carpeta compartida o
+descargalo desde la version v0.10.0 de tu GitHub:
+https://github.com/jesusrc20/gallinerodesk/releases/tag/v0.10.0
+
+Haz clic derecho en el ZIP y selecciona Extraer todo. Abre la carpeta
+extraida. No ejecutes los pasos directamente desde dentro del ZIP.
+
+2. INSTALAR UNA SOLA VEZ
+
+Ejecuta 1-Instalar-GallineroDesk.msi con el usuario de Windows que usara
+el programa. Si ya esta abierto GallineroDesk, cierralo antes.
+
+Se instala para ese usuario en:
+%LOCALAPPDATA%\Programs\GallineroDesk
+
+Crea accesos directos en el escritorio y en Inicio. Es la version normal.
+Abre GallineroDesk desde su acceso directo. La primera consulta de actualizaciones
+puede indicar que falta vincular GitHub; continua con el siguiente paso.
+
+3. AUTORIZAR LAS ACTUALIZACIONES UNA SOLA VEZ EN ESTA PC
+
+Ejecuta 2-Configurar-actualizaciones.cmd en la misma cuenta de Windows.
+La herramienta abrira el navegador mediante GitHub CLI oficial.
+
+Inicia sesion con jesusrc20 o con una cuenta con acceso a gallinerodesk.
+Si GitHub muestra un codigo de verificacion, sigue las indicaciones de
+la ventana y del navegador. Completa tu autenticacion personalmente.
+El paquete no lleva una sesion de la PC original.
+
+Al terminar se comprobara el acceso al repositorio y se guardara la sesion
+cifrada para el usuario actual de Windows. No copies github-updates.bin
+entre computadoras o entre cuentas de Windows.
+
+En GallineroDesk abre:
+GallineroDesk Pro > Actualizaciones automaticas > Buscar actualizaciones
+
+Deja marcada Mantener GallineroDesk actualizado automaticamente.
+Deja vacio el campo Canal de actualizacion personalizado.
+Debe indicar GallineroDesk 0.10.0 esta actualizado o descargar una version
+estable mas reciente.
+
+Para comprobarlo de nuevo ejecuta 3-Comprobar-equipo.cmd. Esta herramienta
+no inicia sesion ni modifica configuraciones: informa el estado y las IP
+locales del equipo.
+
+4. PROBAR LA CONEXION ENTRE AMBOS EQUIPOS
+
+La PC anfitriona es la que compartira su pantalla. La PC visor es desde
+la que vas a mirar o controlar. Ambas pueden cambiar de funcion.
+
+En la PC que vas a controlar:
+  a. Abre GallineroDesk > Mi equipo > Iniciar en red local.
+  b. Anota su codigo de nueve digitos, la IPv4 y el puerto que muestra.
+     El puerto habitual es 49152.
+  c. Si Windows solicita permiso de red para la aplicacion, permite el
+     acceso en la red privada de confianza donde estan ambos equipos.
+
+En la PC desde la que vas a controlar:
+  a. Abre GallineroDesk > Conectar.
+  b. Introduce el codigo de la PC anfitriona.
+  c. En Direccion IP para red local escribe la IPv4 de esa PC.
+     No uses 127.0.0.1: esa direccion apunta a la propia computadora.
+  d. Usa el mismo puerto y pulsa Conectar en red local.
+
+En la PC anfitriona revisa y acepta la solicitud. Ya puedes probar
+pantalla, teclado, raton, chat y transferencias segun sus permisos.
+F11 activa pantalla completa y Esc vuelve a la ventana.
+Al terminar, desconecta el visor y pulsa Detener acceso en el anfitrion.
+
+Cada PC genera su propio codigo e identidad. No copies device-identity.json,
+certificados ni las carpetas de datos de la otra computadora.
+
+5. COMO LLEGARAN LAS PROXIMAS ACTUALIZACIONES
+
+La aplicacion instalada consulta las versiones estables de GitHub al abrir
+y cada seis horas. Descarga el ejecutable, comprueba su SHA-256 y la version
+interna, y lo aplica cuando no haya un visor conectado, anfitrion iniciado,
+grabacion o reconexion pendiente. Si estas compartiendo, pulsa Detener acceso
+cuando termines. La aplicacion se reiniciara y conservara preferencias,
+codigo y accesos directos. Guarda el ejecutable anterior como respaldo.
+
+Si falla Internet, se vuelve a intentar a los quince minutos.
+Estar en la misma red permite la conexion local, pero las actualizaciones
+se descargan de GitHub y necesitan Internet y acceso al repositorio privado.
+No se descargan desde la otra PC y no dependen de un relay de Internet.
+
+SI ALGO NO FUNCIONA
+
+- Sin acceso a GitHub: comprueba la cuenta y ejecuta de nuevo el archivo
+  2-Configurar-actualizaciones.cmd.
+- No conecta en red local: comprueba que el anfitrion este iniciado, que
+  uses su IP actual, codigo y puerto, y que ambos equipos esten en la misma
+  red sin aislamiento entre dispositivos. Revisa el permiso de la aplicacion
+  para esa red privada con el administrador del equipo si hace falta.
+- La actualizacion esta pendiente: termina las conexiones o grabaciones
+  y detiene el acceso del anfitrion. Espera unos segundos.
+- La IP puede cambiar al reconectar el equipo. Consulta de nuevo Mi equipo.
+- La autenticacion de actualizaciones corresponde al usuario de Windows:
+  si usas otra cuenta en esa PC, autoriza GitHub tambien en ella.
+
+FUENTES OFICIALES
+
+Autenticacion de GitHub CLI:
+https://cli.github.com/manual/gh_auth_login
+GitHub CLI y licencia:
+https://github.com/cli/cli
+Versiones de GallineroDesk:
+https://github.com/jesusrc20/gallinerodesk/releases

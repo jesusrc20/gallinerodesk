@@ -31,6 +31,12 @@ Aplicación de asistencia remota para Windows con conexión directa o relay de I
 
 ## Iniciar la aplicación
 
+### Instalar en otra PC
+
+El kit `GallineroDesk-Otra-PC-0.10.0-x64.zip` de GitHub Releases incluye un instalador MSI normal, GitHub CLI oficial, una guía y dos asistentes. Extrae todo el ZIP, ejecuta `1-Instalar-GallineroDesk.msi` y después `2-Configurar-actualizaciones.cmd`. Inicia sesión personalmente en el navegador con una cuenta con acceso al repositorio privado. La herramienta verifica el acceso y guarda la sesión mediante DPAPI para ese usuario de Windows. `3-Comprobar-equipo.cmd` permite comprobar la instalación y consultar sus IPv4 sin modificarla. No se distribuyen identidades ni credenciales de la PC original.
+
+Para generar el kit después de publicar el portátil normal, ejecuta `tools/build-other-pc-kit.ps1`. El script construye un MSI por usuario con WiX 5 y comprueba el SHA-256 de la distribución oficial de GitHub CLI antes de incluirla. Los asistentes de `installer/other-pc` son compatibles con Windows PowerShell 5.1; la PC de destino no necesita instalar .NET ni Git. El MSI solo instala el ejecutable, sus accesos directos y su registro de instalación; no ejecuta scripts de instalación ni copia datos de otra PC.
+
 ```powershell
 dotnet run --project .\src\ReaRemote\ReaRemote.csproj
 ```
