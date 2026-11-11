@@ -1,0 +1,686 @@
+<Window x:Class="ReaRemote.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GallineroDesk" Icon="Assets/GallineroDeskLogo.png" Height="900" Width="1380" MinHeight="760" MinWidth="1120"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" PreviewKeyDown="MainWindow_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="SidebarTabItem" TargetType="TabItem">
+            <Setter Property="Foreground" Value="#57564F" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Width" Value="210" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBackground" Background="Transparent" CornerRadius="5" Padding="12,9">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBackground" Property="Background" Value="#EFEFED" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBackground" Property="Background" Value="#E8E8E6" />
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarTabs" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="TabStripPlacement" Value="Left" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="236" />
+                                <ColumnDefinition Width="1" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" />
+                            <ItemsPresenter Grid.Column="0" Margin="13,126,13,105" VerticalAlignment="Top" />
+                            <Border Grid.Column="1" Background="{StaticResource CardBorderBrush}" />
+                            <Border Grid.Column="2" Background="{StaticResource WindowBrush}">
+                                <ContentPresenter x:Name="PART_SelectedContentHost"
+                                                  Content="{TemplateBinding SelectedContent}"
+                                                  ContentTemplate="{TemplateBinding SelectedContentTemplate}"
+                                                  ContentStringFormat="{TemplateBinding SelectedContentStringFormat}"
+                                                  Margin="34,28,34,62" />
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="MainRoot">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236" />
+            <ColumnDefinition Width="1" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <TabControl x:Name="NavigationTabs" Grid.ColumnSpan="3" Style="{StaticResource SidebarTabs}" ItemContainerStyle="{StaticResource SidebarTabItem}" SelectedIndex="0">
+            <TabItem Header="▣   Mi equipo">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel MaxWidth="1060" HorizontalAlignment="Left">
+                        <TextBlock Text="Compartir este equipo" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Inicia una sesión, comparte tu código y aprueba personalmente cada solicitud de acceso." Style="{StaticResource PageDescription}" />
+
+                        <Border Background="#FFF5E3" BorderBrush="#EDDAB5" BorderThickness="1" CornerRadius="8" Padding="18" Margin="0,0,0,18">
+                            <DockPanel>
+                                <Button x:Name="StartDemoButton" DockPanel.Dock="Right" Content="Probar sin otra PC →" Click="StartDemoButton_Click" VerticalAlignment="Center" Margin="18,0,0,0" />
+                                <StackPanel>
+                                    <TextBlock Text="Conoce GallineroDesk con una demostración" FontSize="17" FontWeight="SemiBold" />
+                                    <TextBlock Text="Un escritorio interactivo para definir el diseño y probar las herramientas, sin Internet ni otra computadora." Style="{StaticResource CaptionText}" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="20" /><ColumnDefinition Width="0.75*" /></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource StepBadge}"><TextBlock Text="1" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="Comparte tu código" Style="{StaticResource SectionTitle}" />
+                                                <TextBlock Text="Es permanente para esta computadora. No cambia al cerrar la aplicación." Style="{StaticResource CaptionText}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBox x:Name="SessionCodeTextBox" IsReadOnly="True" Text="Cargando…" FontFamily="Cascadia Mono, Consolas" FontSize="34" FontWeight="SemiBold"
+                                                 HorizontalContentAlignment="Center" Padding="14" Margin="0,18,0,0" ToolTip="Código único de este equipo" />
+                                        <WrapPanel Margin="0,12,0,0">
+                                            <Button x:Name="CopySessionButton" Content="Copiar datos de conexión" Click="CopySessionButton_Click" IsEnabled="False" Style="{StaticResource SecondaryButton}" />
+                                            <Button x:Name="HostSendFileButton" Content="Enviar archivo" Click="HostSendFileButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SubtleButton}" AllowDrop="True" DragOver="Transfer_DragOver" Drop="HostTransfer_Drop" />
+                                            <Button x:Name="HostSendFolderButton" Content="Enviar carpeta" Click="HostSendFolderButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SubtleButton}" AllowDrop="True" DragOver="Transfer_DragOver" Drop="HostTransfer_Drop" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource StepBadge}"><TextBlock Text="2" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="Elige cómo estar disponible" Style="{StaticResource SectionTitle}" />
+                                                <TextBlock Text="Internet usa el relay configurado. Local funciona entre equipos de la misma red." Style="{StaticResource CaptionText}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Label Content="Ruta activa" Margin="0,18,0,0" />
+                                        <TextBox x:Name="HostAddressesTextBox" IsReadOnly="True" Text="Se mostrará al iniciar" />
+                                        <Grid Margin="0,14,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="140" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <Label Content="Puerto local" />
+                                                <TextBox x:Name="HostPortTextBox" Text="49152" FontFamily="Cascadia Mono, Consolas" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                                                <CheckBox x:Name="ShareAudioCheckBox" Content="Compartir el audio reproducido por Windows" IsChecked="True" Margin="0,0,0,10" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <WrapPanel Margin="0,18,0,0">
+                                            <Button x:Name="StartInternetHostButton" Content="Iniciar por Internet" Click="StartInternetHostButton_Click" />
+                                            <Button x:Name="StartHostButton" Content="Iniciar en red local" Click="StartHostButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Expander Header="Detalles avanzados de seguridad" Foreground="{StaticResource MutedBrush}" Margin="2,14,2,0">
+                                    <StackPanel Margin="0,10,0,0">
+                                        <Label Content="Huella TLS SHA-256" />
+                                        <TextBox x:Name="HostFingerprintTextBox" IsReadOnly="True" Text="Se generará al iniciar" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="12" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <Border x:Name="HostActivityBanner" Style="{StaticResource CalloutStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="ESTADO" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="Bold" />
+                                        <TextBlock x:Name="HostActivityTitle" Text="Sesión detenida" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0" />
+                                        <TextBlock x:Name="HostActivityText" Text="Nadie puede conectarse mientras no la inicies." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <Button x:Name="StopHostButton" Content="Detener acceso" Click="StopHostButton_Click" IsEnabled="False" Margin="0,16,0,0" Style="{StaticResource DangerButton}" HorizontalAlignment="Stretch" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="¿Qué ocurrirá?" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="1  Compartes el código" Margin="0,12,0,0" />
+                                        <TextBlock Text="2  La otra persona solicita acceso" Margin="0,9,0,0" />
+                                        <TextBlock Text="3  Tú revisas y autorizas" Margin="0,9,0,0" />
+                                        <TextBlock Text="4  Puedes detenerlo en cualquier momento" Margin="0,9,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="#EDF6F4" BorderBrush="#D5EAE5" BorderThickness="1" CornerRadius="6" Padding="16" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="🔒  Protecciones activas" FontWeight="SemiBold" />
+                                        <TextBlock Text="TLS extremo a extremo · consentimiento visible · identidad persistente · archivos con aceptación individual" Style="{StaticResource CaptionText}" Margin="0,7,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem x:Name="ConnectTab" Header="↗   Conectar">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="16" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <StackPanel x:Name="ConnectionSetupPanel">
+                        <TextBlock Text="Conectar a otro equipo" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Escribe el código que ves en la otra computadora. La identidad segura se verifica automáticamente." Style="{StaticResource PageDescription}" />
+                        <Border Style="{StaticResource CardStyle}" Padding="20">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="230" /><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <Label Content="Código único del equipo" />
+                                    <TextBox x:Name="ViewerCodeTextBox" MaxLength="9" FontFamily="Cascadia Mono, Consolas" FontSize="22" FontWeight="SemiBold" HorizontalContentAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Conexión recomendada" FontWeight="SemiBold" />
+                                    <TextBlock Text="Usa Internet cuando ambos equipos tienen configurado el mismo relay." Style="{StaticResource CaptionText}" Margin="0,4,0,9" />
+                                    <WrapPanel>
+                                        <Button x:Name="ConnectInternetButton" Content="Conectar por Internet" Click="ConnectInternetButton_Click" />
+                                        <Button x:Name="ConnectButton" Content="Conectar en red local" Click="ConnectButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                        <Button Content="Probar demo" Click="StartDemoButton_Click" Margin="8,6,0,0" Style="{StaticResource SubtleButton}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="110" /><ColumnDefinition Width="12" /><ColumnDefinition Width="1.2*" /></Grid.ColumnDefinitions>
+                            <StackPanel><Label Content="Dirección IP para red local" /><TextBox x:Name="ViewerHostTextBox" Text="127.0.0.1" /></StackPanel>
+                            <StackPanel Grid.Column="2"><Label Content="Puerto" /><TextBox x:Name="ViewerPortTextBox" Text="49152" /></StackPanel>
+                            <StackPanel Grid.Column="4"><Label Content="Identidad TLS" /><TextBox x:Name="ViewerFingerprintTextBox" IsReadOnly="True" Text="Se verifica y recuerda automáticamente" /></StackPanel>
+                        </Grid>
+                        <Expander Header="Autorización Pro: invitación o acceso desatendido" Margin="2,10,2,0">
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="1.1*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
+                                <StackPanel><Label Content="Token de invitación (opcional)" /><TextBox x:Name="ViewerInvitationTextBox" /></StackPanel>
+                                <StackPanel Grid.Column="2"><Label Content="Contraseña desatendida" /><PasswordBox x:Name="ViewerUnattendedPasswordBox" /></StackPanel>
+                                <StackPanel Grid.Column="4"><Label Content="Código 2FA" /><TextBox x:Name="ViewerTotpTextBox" MaxLength="6" /></StackPanel>
+                            </Grid>
+                        </Expander>
+                    </StackPanel>
+
+                    <Grid Grid.Row="2">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="10" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                        <Border Style="{StaticResource CalloutStyle}" Padding="10">
+                            <StackPanel>
+                                <StackPanel x:Name="DemoControlsPanel" Visibility="Collapsed" Margin="0,0,0,12">
+                                    <TextBlock Text="DEMO · PC de prueba · código ficticio 123 456 789" FontSize="18" FontWeight="SemiBold" Foreground="#8D5D14" />
+                                    <TextBlock Text="Explora Notas, Archivos y Actividad. Arrastra las ventanas y prueba el teclado. Las cifras de red son simuladas; audio y portapapeles real están desactivados." Style="{StaticResource CaptionText}" Margin="0,5,0,10" />
+                                    <WrapPanel>
+                                        <ComboBox x:Name="DemoNetworkComboBox" Width="190" DisplayMemberPath="Name" SelectionChanged="DemoNetworkComboBox_SelectionChanged" ToolTip="Escenario de red simulado" Margin="0,0,8,6" />
+                                        <Button x:Name="DemoSampleButton" Content="Enviar archivo de ejemplo" Click="DemoSampleButton_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                                        <Button Content="Pegar texto de ejemplo" Click="DemoPasteButton_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                                        <Button Content="Probar chat" Click="DemoChatButton_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+                                        <CheckBox x:Name="DemoViewOnlyCheckBox" Content="Solo ver (sin control)" VerticalAlignment="Center" Margin="0,0,0,6" Checked="DemoViewOnlyCheckBox_Changed" Unchecked="DemoViewOnlyCheckBox_Changed" />
+                                    </WrapPanel>
+                                </StackPanel>
+                                <WrapPanel>
+                                    <Button x:Name="DisconnectButton" Content="Desconectar" Click="DisconnectButton_Click" IsEnabled="False" Style="{StaticResource DangerButton}" />
+                                    <Button x:Name="FullscreenButton" Content="Pantalla completa (F11)" Click="FullscreenButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                    <Button x:Name="ViewerSendFileButton" Content="Enviar archivo" Click="ViewerSendFileButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" AllowDrop="True" DragOver="Transfer_DragOver" Drop="ViewerTransfer_Drop" />
+                                    <Button x:Name="ViewerSendFolderButton" Content="Enviar carpeta" Click="ViewerSendFolderButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" AllowDrop="True" DragOver="Transfer_DragOver" Drop="ViewerTransfer_Drop" />
+                                    <Button x:Name="RecordButton" Content="Grabar AVI" Click="RecordButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                    <Button x:Name="RestartRemoteButton" Content="Reiniciar y reconectar" Click="RestartRemoteButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                </WrapPanel>
+                                <Grid Margin="2,9,2,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="PerformanceStatusTextBlock" Text="Perfil equilibrado · esperando conexión" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBlock Text="Rendimiento" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                        <ComboBox x:Name="PerformanceModeComboBox" Width="190" DisplayMemberPath="Name" SelectionChanged="PerformanceModeComboBox_SelectionChanged" ToolTip="Ajusta fluidez, calidad y consumo de red" />
+                                        <ComboBox x:Name="DisplayComboBox" Width="190" Margin="10,0,0,0" DisplayMemberPath="Name" SelectionChanged="DisplayComboBox_SelectionChanged" IsEnabled="False" ToolTip="Elige el monitor remoto" />
+                                        <CheckBox x:Name="MuteAudioCheckBox" Content="Silenciar audio" VerticalAlignment="Center" Margin="12,0,4,0" Checked="MuteAudioCheckBox_Changed" Unchecked="MuteAudioCheckBox_Changed" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="RemoteSurface" Grid.Row="2" Background="#202020" BorderBrush="#D8D8D5" BorderThickness="1" CornerRadius="8" AllowDrop="True" DragOver="Transfer_DragOver" Drop="ViewerTransfer_Drop"
+                                Focusable="True" ClipToBounds="True" MouseMove="RemoteSurface_MouseMove" MouseDown="RemoteSurface_MouseDown" MouseUp="RemoteSurface_MouseUp"
+                                MouseWheel="RemoteSurface_MouseWheel" PreviewKeyDown="RemoteSurface_PreviewKeyDown" PreviewKeyUp="RemoteSurface_PreviewKeyUp"
+                                LostKeyboardFocus="RemoteSurface_LostKeyboardFocus">
+                            <Grid>
+                                <Image x:Name="RemoteImage" Stretch="Uniform" IsHitTestVisible="False" />
+                                <StackPanel x:Name="RemotePlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border Background="#323232" CornerRadius="24" Width="48" Height="48">
+                                        <TextBlock Text="↗" Foreground="White" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="Aún no hay una conexión" Foreground="White" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0" />
+                                    <TextBlock Text="Introduce un código arriba para comenzar." Foreground="#BDBDBD" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem x:Name="ChatTab" Header="◌   Chat">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Chat de la sesión" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Envía mensajes breves sin salir de GallineroDesk. El chat solo está disponible durante una conexión activa." Style="{StaticResource PageDescription}" />
+                    </StackPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="270" /></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource CardStyle}" Padding="0">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="1" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <ListBox x:Name="ChatListBox" Background="White" Foreground="{StaticResource TextBrush}" BorderThickness="0" Padding="18" FontSize="14" />
+                                <Border Grid.Row="1" Background="{StaticResource CardBorderBrush}" />
+                                <Grid Grid.Row="2" Margin="14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ChatInputTextBox" MaxLength="4000" TextWrapping="Wrap" AcceptsReturn="False" KeyDown="ChatInputTextBox_KeyDown" ToolTip="Escribe un mensaje y pulsa Enter" />
+                                    <Button Grid.Column="2" Content="Enviar" Click="SendChatButton_Click" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="2">
+                            <Border Style="{StaticResource CalloutStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Consejos" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="• Pulsa Enter para enviar." Margin="0,8,0,0" />
+                                    <TextBlock Text="• No compartas contraseñas." Margin="0,8,0,0" />
+                                    <TextBlock Text="• Los mensajes no se guardan al cerrar." Margin="0,8,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="★   GallineroDesk Pro">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
+                        <TextBlock Text="GallineroDesk Pro" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Equipos guardados, autorizaciones de un solo uso, acceso desatendido con 2FA, permisos, auditoría, reconexión y actualizaciones verificadas." Style="{StaticResource PageDescription}" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.05*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="0.95*" /></Grid.ColumnDefinitions>
+
+                            <StackPanel>
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Libreta de equipos" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Guarda rutas frecuentes y cárgalas directamente en la pestaña Conectar." Style="{StaticResource CaptionText}" />
+                                        <ListBox x:Name="DeviceBookListBox" Height="128" Margin="0,14,0,12" SelectionChanged="DeviceBookListBox_SelectionChanged" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="150" /></Grid.ColumnDefinitions>
+                                            <StackPanel><Label Content="Nombre del equipo" /><TextBox x:Name="DeviceAliasTextBox" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><Label Content="Código" /><TextBox x:Name="DeviceCodeTextBox" MaxLength="9" /></StackPanel>
+                                        </Grid>
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
+                                            <StackPanel><Label Content="IP o nombre local" /><TextBox x:Name="DeviceHostTextBox" Text="127.0.0.1" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><Label Content="Puerto" /><TextBox x:Name="DevicePortTextBox" Text="49152" /></StackPanel>
+                                        </Grid>
+                                        <Label Content="Relay preferido" Margin="0,10,0,0" />
+                                        <TextBox x:Name="DeviceRelayTextBox" />
+                                        <CheckBox x:Name="DeviceFavoriteCheckBox" Content="Marcar como favorito" Margin="0,12,0,0" />
+                                        <WrapPanel Margin="0,14,0,0">
+                                            <Button Content="Guardar" Click="SaveDeviceButton_Click" />
+                                            <Button Content="Usar para conectar" Click="UseDeviceButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                            <Button Content="Eliminar" Click="RemoveDeviceButton_Click" Margin="8,0,0,0" Style="{StaticResource DangerButton}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Permisos que concede este equipo" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Se aplican como límite a cada sesión, incluso con invitación o acceso desatendido." Style="{StaticResource CaptionText}" />
+                                        <UniformGrid Columns="2" Margin="0,14,0,0">
+                                            <CheckBox x:Name="PermissionScreenCheckBox" Content="Ver pantalla" IsChecked="True" Margin="0,5" />
+                                            <CheckBox x:Name="PermissionControlCheckBox" Content="Teclado y ratón" IsChecked="True" Margin="0,5" />
+                                            <CheckBox x:Name="PermissionAudioCheckBox" Content="Escuchar audio" IsChecked="True" Margin="0,5" />
+                                            <CheckBox x:Name="PermissionClipboardCheckBox" Content="Portapapeles" IsChecked="True" Margin="0,5" />
+                                            <CheckBox x:Name="PermissionFilesCheckBox" Content="Archivos y carpetas" IsChecked="True" Margin="0,5" />
+                                            <CheckBox x:Name="PermissionChatCheckBox" Content="Chat" IsChecked="True" Margin="0,5" />
+                                            <CheckBox x:Name="PermissionRestartCheckBox" Content="Reinicio remoto" IsChecked="False" Margin="0,5" />
+                                        </UniformGrid>
+                                        <Button Content="Guardar permisos" Click="SavePermissionsButton_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Historial de conexiones" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Registro local de accesos aceptados, rechazados y finalizados. No contiene pantallas ni contraseñas." Style="{StaticResource CaptionText}" />
+                                        <ListBox x:Name="ConnectionHistoryListBox" Height="180" Margin="0,14,0,0" />
+                                        <WrapPanel Margin="0,12,0,0">
+                                            <Button Content="Actualizar" Click="RefreshHistoryButton_Click" Style="{StaticResource SecondaryButton}" />
+                                            <Button Content="Borrar historial" Click="ClearHistoryButton_Click" Margin="8,0,0,0" Style="{StaticResource DangerButton}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <Border Style="{StaticResource CardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Invitación temporal" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Autoriza una sola conexión sin compartir la contraseña desatendida." Style="{StaticResource CaptionText}" />
+                                        <Label Content="Duración en minutos" Margin="0,14,0,0" />
+                                        <TextBox x:Name="InvitationMinutesTextBox" Text="30" />
+                                        <TextBox x:Name="InvitationTokenTextBox" IsReadOnly="True" TextWrapping="Wrap" Margin="0,10,0,0" MinHeight="58" />
+                                        <TextBlock x:Name="InvitationStatusTextBlock" Text="No hay una invitación activa." Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
+                                        <WrapPanel Margin="0,14,0,0">
+                                            <Button Content="Crear invitación" Click="CreateInvitationButton_Click" />
+                                            <Button Content="Copiar" Click="CopyInvitationButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                            <Button Content="Revocar todas" Click="RevokeInvitationsButton_Click" Margin="8,0,0,0" Style="{StaticResource DangerButton}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Acceso desatendido con 2FA" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="La contraseña se deriva con PBKDF2 y el secreto TOTP se cifra con la identidad RSA del equipo." Style="{StaticResource CaptionText}" />
+                                        <Label Content="Contraseña nueva (mínimo 10 caracteres)" Margin="0,14,0,0" />
+                                        <PasswordBox x:Name="UnattendedPasswordBox" />
+                                        <TextBlock x:Name="UnattendedStatusTextBlock" Text="Desactivado" Margin="0,12,0,0" FontWeight="SemiBold" />
+                                        <TextBox x:Name="UnattendedEnrollmentTextBox" IsReadOnly="True" TextWrapping="Wrap" MinHeight="76" Margin="0,10,0,0" />
+                                        <WrapPanel Margin="0,14,0,0">
+                                            <Button Content="Activar y generar 2FA" Click="EnableUnattendedButton_Click" />
+                                            <Button Content="Desactivar" Click="DisableUnattendedButton_Click" Margin="8,0,0,0" Style="{StaticResource DangerButton}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Inicio y reconexión" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="La reconexión tras reiniciar funciona cuando Windows vuelve a iniciar sesión y el anfitrión local se abre automáticamente." Style="{StaticResource CaptionText}" />
+                                        <CheckBox x:Name="StartWithWindowsCheckBox" Content="Iniciar GallineroDesk con Windows" Margin="0,14,0,0" />
+                                        <CheckBox x:Name="AutoStartLocalHostCheckBox" Content="Iniciar automáticamente el anfitrión local" Margin="0,10,0,0" />
+                                        <Button Content="Guardar inicio automático" Click="SaveStartupButton_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardStyle}" Margin="0,16,0,18">
+                                    <StackPanel>
+                                        <TextBlock Text="Actualizaciones verificadas" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Lee un manifiesto HTTPS, descarga el ejecutable y verifica SHA-256 antes de reemplazar esta versión." Style="{StaticResource CaptionText}" />
+                                        <Label Content="URL del manifiesto JSON" Margin="0,14,0,0" />
+                                        <TextBox x:Name="UpdateManifestTextBox" />
+                                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdatesButton_Click" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                                        <TextBlock x:Name="UpdateStatusTextBlock" Text="Configura una URL HTTPS para habilitar las actualizaciones." Style="{StaticResource CaptionText}" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="?   Guía paso a paso">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
+                        <TextBlock Text="Aprende a usar GallineroDesk" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Una guía completa y práctica para compartir un equipo, conectarte por código y utilizar cada herramienta de una sesión remota." Style="{StaticResource PageDescription}" />
+
+                        <Border Background="#E8F3FC" BorderBrush="#CFE4F7" BorderThickness="1" CornerRadius="8" Padding="22">
+                            <StackPanel>
+                                <TextBlock Text="Inicio rápido · de cero a conectado" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="1   Abre GallineroDesk en las dos computadoras." Margin="0,10,0,0" />
+                                <TextBlock Text="2   Si usarás Internet, configura la misma URL en “Relay y cuenta”." Margin="0,8,0,0" />
+                                <TextBlock Text="3   En la PC que será controlada, abre “Mi equipo” e inicia el acceso." Margin="0,8,0,0" />
+                                <TextBlock Text="4   Comparte únicamente el código de 9 dígitos con la persona de confianza." Margin="0,8,0,0" />
+                                <TextBlock Text="5   En la otra PC, abre “Conectar”, escribe el código y pulsa el modo correspondiente." Margin="0,8,0,0" />
+                                <TextBlock Text="6   La PC remota revisa la solicitud y pulsa Sí para autorizar la sesión." Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="Todas las funciones" FontSize="20" FontWeight="SemiBold" Margin="0,26,0,12" />
+
+                        <Expander Header="0. Probar sin otra computadora: demo interactiva" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Define el diseño y explora las herramientas" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="1. En Mi equipo pulsa Probar sin otra PC. El ejecutable GallineroDesk-Demo abre esta sesión automáticamente." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="2. Abre Notas para escribir; arrastra la barra de la ventana y utiliza la rueda. Pulsa F11 para pantalla completa y Esc para salir." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="3. Prueba los dos monitores, los perfiles, la red fluida/lenta/inestable y Solo ver. Las cifras de red son simuladas." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="4. Envía un archivo de ejemplo, pega texto ficticio y conversa con el asistente simulado. Simular reinicio solo reinicia el escritorio ficticio." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="La sesión demo no captura la pantalla, no usa la red ni controla Windows. Audio y sincronización del portapapeles real están desactivados. Una grabación AVI sí se guarda en la ubicación que elijas. Los ajustes de otras secciones pertenecen a esta PC." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="1. Compartir este equipo" IsExpanded="True" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Haz que esta computadora esté disponible" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="1. Abre “Mi equipo”. Tu código único aparece en grande y permanece estable en esta PC." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="2. Deja marcada “Compartir el audio” si también necesitas escuchar el sonido remoto." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="3. Pulsa “Iniciar por Internet” para usar el relay o “Iniciar en red local” si ambas PC están en la misma red." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="4. Pulsa “Copiar datos de conexión” y envíalos por un canal confiable." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="5. Cuando llegue una solicitud, verifica quién la envía y autorízala solo si la reconoces." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="Para finalizar el acceso, pulsa “Detener acceso”; corta la sesión y deja de aceptar conexiones." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="2. Conectarse a otro equipo" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Entra usando el código de la otra PC" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="1. Solicita el código de 9 dígitos que muestra la computadora remota." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="2. Abre “Conectar” y escríbelo en “Código único del equipo”." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="3. Para Internet, pulsa “Conectar por Internet”. Para red local, escribe además la IP y el puerto, y pulsa “Conectar en red local”." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="4. Espera a que el propietario acepte. La primera conexión guarda automáticamente la identidad segura de ese código." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="Si la identidad TLS cambia, GallineroDesk bloquea la conexión para evitar una posible suplantación." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="3. Ver y controlar la pantalla" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Herramientas durante una sesión" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="• Pantalla completa: pulsa F11 o el botón “Pantalla completa”; pulsa Esc para salir." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Rendimiento: “Respuesta rápida” prioriza ratón y fluidez; “Equilibrado” conserva más detalle; “Ahorro de datos” sirve para redes lentas." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Ratón: mueve, haz clic y usa la rueda dentro de la imagen. El clic se envía en la coordenada exacta aunque cambie la escala." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Teclado: haz clic primero en la pantalla remota y escribe normalmente." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Monitores: usa la lista de la barra superior para cambiar entre las pantallas disponibles." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Audio: marca “Silenciar audio” para dejar de oír el sonido recibido sin cortar la sesión." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Desconectar: termina solo tu conexión; el equipo remoto puede seguir disponible para otra solicitud." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="4. Portapapeles, chat, archivos y grabación" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Comparte información dentro de la sesión" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="• Portapapeles: deja activado “Sincronizar texto” en la barra lateral. Al copiar texto en una PC, se replica en la otra." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Chat: abre “Chat”, escribe el mensaje y pulsa Enter o “Enviar”. Los mensajes no se guardan al cerrar." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Enviar archivo: durante una sesión pulsa “Enviar archivo”, elige el documento y espera a que la otra persona acepte dónde guardarlo." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Grabar AVI: desde la PC que controla, pulsa “Grabar AVI”, elige el destino y vuelve a pulsar el botón para finalizar correctamente el video." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="No envíes contraseñas ni archivos sensibles si no confías plenamente en la otra persona." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="5. Relay, cuenta y segundo factor" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Prepara las conexiones por Internet" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="1. Abre “Relay y cuenta” en ambos equipos y escribe exactamente la misma URL del servidor." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="2. Usa HTTP solo para pruebas en esta PC; un servidor público debe usar HTTPS/WSS." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="3. La cuenta es opcional: puedes compartir y conectar por código sin iniciar sesión." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="4. Para crear una cuenta, escribe usuario y contraseña y pulsa “Crear cuenta”; después usa “Iniciar sesión”." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="5. Para 2FA, inicia sesión, pulsa “Configurar 2FA”, añade el secreto a tu autenticador, escribe el código de seis dígitos y pulsa “Confirmar código”." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="6. Funciones GallineroDesk Pro" Margin="0,0,0,10">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Configura las herramientas Pro" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="• Libreta: abre “GallineroDesk Pro”, guarda nombre, código, IP, puerto y relay; selecciona el equipo y pulsa “Usar para conectar”." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Permisos: marca únicamente las funciones que compartirás y pulsa “Guardar permisos”. Se aplican a todas las autorizaciones." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Invitación: elige la duración, pulsa “Crear invitación” y comparte el código del equipo junto con el token. Solo admite una conexión." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Acceso desatendido: crea una contraseña de 10 o más caracteres, añade el secreto a tu autenticador y conecta escribiendo contraseña y 2FA en la sección avanzada." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Carpetas: pulsa “Enviar carpeta” o arrastra archivos y carpetas sobre la pantalla remota. El receptor siempre elige el destino." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Reinicio: habilita el permiso, configura inicio automático y pulsa “Reiniciar y reconectar”. Se usa una invitación temporal interna durante 10 minutos." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Historial: consulta accesos aceptados, rechazados y finalizados desde la tarjeta de auditoría." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Actualizaciones: configura un manifiesto HTTPS. GallineroDesk verifica la versión y SHA-256 antes de aplicar el ejecutable." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+
+                        <Expander Header="7. Solución rápida de problemas" Margin="0,0,0,18">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Si algo no conecta" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="• Confirma que la PC remota muestra “Esperando conexión” y que el código tiene 9 dígitos." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Internet: verifica que ambos equipos usen el mismo relay y que el servidor responda." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Red local: confirma IP, puerto y que el Firewall de Windows permita GallineroDesk." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Sin imagen o control: pide al propietario que acepte la solicitud y mantenga abierta la aplicación." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Identidad cambiada: no ignores la alerta. Confirma por otro medio que el equipo fue reinstalado o regeneró su identidad antes de volver a confiar." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="⚙   Relay y cuenta">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
+                        <TextBlock Text="Relay y cuenta" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Configura el servidor que permite encontrar equipos por código. La cuenta es opcional para la conexión básica." Style="{StaticResource PageDescription}" />
+
+                        <Border Style="{StaticResource CardStyle}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource StepBadge}"><TextBlock Text="1" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Indica la dirección del relay" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="Ambos equipos deben usar exactamente la misma dirección." Style="{StaticResource CaptionText}" />
+                                    <Label Content="URL del servidor" Margin="0,15,0,0" />
+                                    <TextBox x:Name="RelayUrlTextBox" Text="http://127.0.0.1:5080" />
+                                    <Border Background="#FFF4E6" BorderBrush="#F2DFC5" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,12,0,0">
+                                        <TextBlock Text="HTTP solo se permite para pruebas en esta computadora. Un relay público debe usar HTTPS/WSS." Foreground="#8A5B22" TextWrapping="Wrap" FontSize="12" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Grid Margin="0,16,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="0.9*" /></Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Cuenta opcional" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="Úsala para activar segundo factor y futuras funciones administrativas." Style="{StaticResource CaptionText}" />
+                                    <Label Content="Usuario" Margin="0,16,0,0" />
+                                    <TextBox x:Name="AccountUsernameTextBox" />
+                                    <Label Content="Contraseña" Margin="0,12,0,0" />
+                                    <PasswordBox x:Name="AccountPasswordBox" />
+                                    <Label Content="Código 2FA, si está activado" Margin="0,12,0,0" />
+                                    <TextBox x:Name="AccountOtpTextBox" MaxLength="6" />
+                                    <WrapPanel Margin="0,18,0,0">
+                                        <Button x:Name="LoginButton" Content="Iniciar sesión" Click="LoginButton_Click" />
+                                        <Button x:Name="RegisterButton" Content="Crear cuenta" Click="RegisterButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
+                                        <Button x:Name="LogoutButton" Content="Cerrar sesión" Click="LogoutButton_Click" Margin="8,0,0,0" IsEnabled="False" Style="{StaticResource DangerButton}" />
+                                    </WrapPanel>
+                                    <Border Style="{StaticResource CalloutStyle}" Margin="0,16,0,0">
+                                        <TextBlock x:Name="AccountStatusTextBlock" Text="Sin autenticar" TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource CardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Segundo factor" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="Protege la cuenta con códigos temporales de una aplicación autenticadora." Style="{StaticResource CaptionText}" />
+                                    <TextBox x:Name="TotpSecretTextBox" IsReadOnly="True" TextWrapping="Wrap" Margin="0,16,0,0" MinHeight="90" />
+                                    <Button x:Name="BeginTotpButton" Content="Configurar 2FA" Click="BeginTotpButton_Click" IsEnabled="False" Margin="0,12,0,0" Style="{StaticResource SecondaryButton}" />
+                                    <Button x:Name="ConfirmTotpButton" Content="Confirmar código" Click="ConfirmTotpButton_Click" IsEnabled="False" Margin="0,8,0,0" />
+                                    <TextBlock Text="El código de confirmación se escribe en el campo 2FA de la tarjeta de cuenta." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Style="{StaticResource CalloutStyle}" Margin="0,16,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Ejecutar el relay durante el desarrollo" FontWeight="SemiBold" />
+                                <TextBox IsReadOnly="True" Text="dotnet run --project .\src\ReaRemote.Relay --urls http://127.0.0.1:5080" TextWrapping="Wrap" Margin="0,10,0,0" FontFamily="Cascadia Mono, Consolas" FontSize="12" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- Marca y navegación persistentes en la barra lateral. -->
+        <StackPanel Grid.Column="0" Margin="20,20,18,0" VerticalAlignment="Top" IsHitTestVisible="False">
+            <StackPanel Orientation="Horizontal">
+                <Border Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="7" Width="40" Height="40" Padding="3">
+                    <Image Source="Assets/GallineroDeskLogo.png" Stretch="Uniform" />
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="GallineroDesk" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Asistencia segura" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                </StackPanel>
+            </StackPanel>
+            <Border Background="#E8F3FC" CornerRadius="10" Padding="9,4" HorizontalAlignment="Left" Margin="0,18,0,0">
+                <TextBlock Text="v0.9 · demo interactiva" Foreground="#1B6FC2" FontSize="11" FontWeight="SemiBold" />
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Column="0" Background="#EFEFED" CornerRadius="6" Padding="12" Margin="14,0,14,16" VerticalAlignment="Bottom">
+            <StackPanel>
+                <TextBlock Text="Portapapeles" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <CheckBox x:Name="SyncClipboardCheckBox" Content="Sincronizar texto" IsChecked="True" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="34,0,34,14" VerticalAlignment="Bottom">
+            <DockPanel>
+                <Ellipse Width="7" Height="7" Fill="{StaticResource SuccessBrush}" Margin="0,0,9,0" />
+                <TextBlock x:Name="StatusTextBlock" Text="Listo" Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <Grid x:Name="FullscreenOverlay" Grid.ColumnSpan="3" Background="#111111" Visibility="Collapsed" Panel.ZIndex="1000">
+            <Border x:Name="FullscreenRemoteSurface" Background="#111111" Focusable="True" ClipToBounds="True"
+                    MouseMove="RemoteSurface_MouseMove" MouseDown="RemoteSurface_MouseDown" MouseUp="RemoteSurface_MouseUp"
+                    MouseWheel="RemoteSurface_MouseWheel" PreviewKeyDown="RemoteSurface_PreviewKeyDown" PreviewKeyUp="RemoteSurface_PreviewKeyUp"
+                    LostKeyboardFocus="RemoteSurface_LostKeyboardFocus">
+                <Image x:Name="FullscreenRemoteImage" Stretch="Uniform" IsHitTestVisible="False" />
+            </Border>
+            <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" Padding="10,7" Background="#E6292929" CornerRadius="8">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="FullscreenPerformanceTextBlock" Text="GallineroDesk · pantalla completa" Foreground="White" VerticalAlignment="Center" Margin="4,0,14,0" />
+                    <Button Content="Salir (Esc)" Click="ExitFullscreenButton_Click" Style="{StaticResource SecondaryButton}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,28 @@
+**/bin/
+**/obj/
+dist/
+src/ReaRemote.Relay/data/
+.relay-smoke-data/
+*.rearemote-part-*
+*.gallinerodesk-part-*
+installer/payload/
+installer/payload-*/
+installer/*.generated.sed
+
+# Local analysis, generated previews and machine-specific data.
+analysis-anydesk/
+analysis-demo/
+.vs/
+.idea/
+*.user
+*.suo
+
+# Credentials and private signing material.
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+device-identity.json
