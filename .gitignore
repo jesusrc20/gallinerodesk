@@ -12,6 +12,10 @@ installer/*.generated.sed
 # Local analysis, generated previews and machine-specific data.
 analysis-anydesk/
 analysis-demo/
+analysis-updates/
+github-updates.bin
+*.download
+*.previous
 .vs/
 .idea/
 *.user

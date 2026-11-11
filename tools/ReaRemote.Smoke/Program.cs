@@ -4,6 +4,17 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--updates", StringComparer.OrdinalIgnoreCase))
+{
+    await UpdateSmoke.RunAsync();
+    return;
+}
+if (args.Contains("--updates-live", StringComparer.OrdinalIgnoreCase))
+{
+    await UpdateSmoke.LiveAsync(args.Contains("--download"));
+    return;
+}
+
 if (args.Contains("--demo", StringComparer.OrdinalIgnoreCase))
 {
     await DemoSmoke.RunAsync();

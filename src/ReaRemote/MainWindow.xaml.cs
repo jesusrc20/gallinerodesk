@@ -41,6 +41,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        VersionTextBlock.Text = $"v{UpdateService.DisplayVersion}";
+        DemoPromotionCard.Visibility = DemoBuildInfo.AutoStart ? Visibility.Visible : Visibility.Collapsed;
+        ConnectDemoButton.Visibility = DemoBuildInfo.AutoStart ? Visibility.Visible : Visibility.Collapsed;
         _viewer.FrameReceived += Viewer_FrameReceived;
         _viewer.ConnectionStateChanged += Viewer_ConnectionStateChanged;
         _viewer.StatusChanged += message => Dispatcher.BeginInvoke(() => StatusTextBlock.Text = message);
@@ -1405,6 +1408,7 @@ public partial class MainWindow : Window
         StartWithWindowsCheckBox.IsChecked = StartupManager.IsEnabled;
         AutoStartLocalHostCheckBox.IsChecked = _settings.AutoStartLocalHost;
         UpdateManifestTextBox.Text = _settings.UpdateManifestUrl;
+        AutomaticUpdatesCheckBox.IsChecked = _settings.AutomaticUpdates;
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -1429,6 +1433,7 @@ public partial class MainWindow : Window
         {
             await Dispatcher.InvokeAsync(() => StartHostButton_Click(this, new RoutedEventArgs()));
         }
+        InitializeUpdates();
     }
 
     private void SavePermissionsButton_Click(object sender, RoutedEventArgs e)
@@ -1624,43 +1629,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
-    {
-        CheckUpdatesButton.IsEnabled = false;
-        try
-        {
-            _settings.UpdateManifestUrl = UpdateManifestTextBox.Text.Trim();
-            SettingsStore.Save(_settings);
-            UpdateStatusTextBlock.Text = "Consultando el manifiesto…";
-            var result = await UpdateService.CheckAsync(_settings.UpdateManifestUrl, CancellationToken.None);
-            UpdateStatusTextBlock.Text = result.Message;
-            if (!result.UpdateAvailable || result.Manifest is null)
-            {
-                return;
-            }
-            if (System.Windows.MessageBox.Show(this,
-                    $"Está disponible GallineroDesk {result.AvailableVersion}.\n\nSe descargará por HTTPS y se verificará con SHA-256. ¿Continuar?",
-                    "Actualización disponible", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-            {
-                return;
-            }
-            UpdateStatusTextBlock.Text = "Descargando y verificando la actualización…";
-            var downloaded = await UpdateService.DownloadAsync(result.Manifest, CancellationToken.None);
-            var currentExecutable = Environment.ProcessPath ?? throw new InvalidOperationException("No se pudo identificar el ejecutable actual.");
-            Process.Start(new ProcessStartInfo(downloaded, $"--apply-update \"{currentExecutable}\" {Environment.ProcessId}") { UseShellExecute = true });
-            System.Windows.Application.Current.Shutdown();
-        }
-        catch (Exception exception)
-        {
-            UpdateStatusTextBlock.Text = exception.Message;
-            ShowError($"No se pudo completar la actualización: {exception.Message}");
-        }
-        finally
-        {
-            CheckUpdatesButton.IsEnabled = true;
-        }
-    }
-
     private async void RestartRemoteButton_Click(object sender, RoutedEventArgs e)
     {
         if (_viewer.IsDemo)
@@ -1765,6 +1733,8 @@ public partial class MainWindow : Window
     {
         try
         {
+            _updatesCancellation.Cancel();
+            _updatesTimer?.Stop();
             _reconnectCancellation?.Cancel();
             _clipboardTimer.Stop();
             _settings.RelayUrl = RelayUrlTextBox.Text.Trim();

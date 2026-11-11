@@ -82,7 +82,7 @@
                         <TextBlock Text="Compartir este equipo" Style="{StaticResource PageTitle}" />
                         <TextBlock Text="Inicia una sesión, comparte tu código y aprueba personalmente cada solicitud de acceso." Style="{StaticResource PageDescription}" />
 
-                        <Border Background="#FFF5E3" BorderBrush="#EDDAB5" BorderThickness="1" CornerRadius="8" Padding="18" Margin="0,0,0,18">
+                        <Border x:Name="DemoPromotionCard" Visibility="Collapsed" Background="#FFF5E3" BorderBrush="#EDDAB5" BorderThickness="1" CornerRadius="8" Padding="18" Margin="0,0,0,18">
                             <DockPanel>
                                 <Button x:Name="StartDemoButton" DockPanel.Dock="Right" Content="Probar sin otra PC →" Click="StartDemoButton_Click" VerticalAlignment="Center" Margin="18,0,0,0" />
                                 <StackPanel>
@@ -203,7 +203,7 @@
                                     <WrapPanel>
                                         <Button x:Name="ConnectInternetButton" Content="Conectar por Internet" Click="ConnectInternetButton_Click" />
                                         <Button x:Name="ConnectButton" Content="Conectar en red local" Click="ConnectButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
-                                        <Button Content="Probar demo" Click="StartDemoButton_Click" Margin="8,6,0,0" Style="{StaticResource SubtleButton}" />
+                                        <Button x:Name="ConnectDemoButton" Visibility="Collapsed" Content="Probar demo" Click="StartDemoButton_Click" Margin="8,6,0,0" Style="{StaticResource SubtleButton}" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Grid>
@@ -423,12 +423,21 @@
 
                                 <Border Style="{StaticResource CardStyle}" Margin="0,16,0,18">
                                     <StackPanel>
-                                        <TextBlock Text="Actualizaciones verificadas" Style="{StaticResource SectionTitle}" />
-                                        <TextBlock Text="Lee un manifiesto HTTPS, descarga el ejecutable y verifica SHA-256 antes de reemplazar esta versión." Style="{StaticResource CaptionText}" />
-                                        <Label Content="URL del manifiesto JSON" Margin="0,14,0,0" />
-                                        <TextBox x:Name="UpdateManifestTextBox" />
-                                        <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdatesButton_Click" HorizontalAlignment="Left" Margin="0,12,0,0" />
-                                        <TextBlock x:Name="UpdateStatusTextBlock" Text="Configura una URL HTTPS para habilitar las actualizaciones." Style="{StaticResource CaptionText}" Margin="0,10,0,0" />
+                                        <TextBlock Text="Actualizaciones automáticas" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Recibe las versiones estables de GallineroDesk desde GitHub. Se descargan en segundo plano y se aplican cuando el equipo está libre." Style="{StaticResource CaptionText}" />
+                                        <CheckBox x:Name="AutomaticUpdatesCheckBox" Content="Mantener GallineroDesk actualizado automáticamente" Margin="0,14,0,0" Checked="AutomaticUpdatesCheckBox_Changed" Unchecked="AutomaticUpdatesCheckBox_Changed" />
+                                        <TextBlock Text="Origen: GitHub · jesusrc20/gallinerodesk" Style="{StaticResource CaptionText}" Margin="0,10,0,0" />
+                                        <WrapPanel Margin="0,12,0,0">
+                                            <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdatesButton_Click" />
+                                            <Button x:Name="ReconnectGitHubButton" Content="Reconectar GitHub" Click="ReconnectGitHubButton_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                                        </WrapPanel>
+                                        <TextBlock x:Name="UpdateStatusTextBlock" Text="Comprobación al abrir y cada seis horas. Las sesiones activas no se interrumpen." Style="{StaticResource CaptionText}" Margin="0,10,0,0" />
+                                        <Expander Header="Canal de actualización personalizado" Margin="0,12,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="Opcional. Deja este campo vacío para usar GitHub." Style="{StaticResource CaptionText}" />
+                                                <TextBox x:Name="UpdateManifestTextBox" Margin="0,8,0,0" />
+                                            </StackPanel>
+                                        </Expander>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -549,7 +558,7 @@
                                     <TextBlock Text="• Carpetas: pulsa “Enviar carpeta” o arrastra archivos y carpetas sobre la pantalla remota. El receptor siempre elige el destino." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Reinicio: habilita el permiso, configura inicio automático y pulsa “Reiniciar y reconectar”. Se usa una invitación temporal interna durante 10 minutos." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Historial: consulta accesos aceptados, rechazados y finalizados desde la tarjeta de auditoría." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="• Actualizaciones: configura un manifiesto HTTPS. GallineroDesk verifica la versión y SHA-256 antes de aplicar el ejecutable." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Actualizaciones: la aplicación instalada consulta GitHub al abrir y cada seis horas. Descarga y verifica la nueva versión; espera a que detengas el acceso y no haya una conexión para reiniciarse." TextWrapping="Wrap" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
                         </Expander>
@@ -650,7 +659,7 @@
                 </StackPanel>
             </StackPanel>
             <Border Background="#E8F3FC" CornerRadius="10" Padding="9,4" HorizontalAlignment="Left" Margin="0,18,0,0">
-                <TextBlock Text="v0.9 · demo interactiva" Foreground="#1B6FC2" FontSize="11" FontWeight="SemiBold" />
+                <TextBlock x:Name="VersionTextBlock" Text="GallineroDesk" Foreground="#1B6FC2" FontSize="11" FontWeight="SemiBold" />
             </Border>
         </StackPanel>
 

@@ -4,7 +4,7 @@ Aplicación de asistencia remota para Windows con conexión directa o relay de I
 
 ## Funciones
 
-- Interfaz v0.9 con navegación lateral, logotipo propio, guía integrada y un espacio GallineroDesk Pro inspirado en herramientas editoriales como Notion.
+- Interfaz v0.10 con navegación lateral, logotipo propio, guía integrada y un espacio GallineroDesk Pro inspirado en herramientas editoriales como Notion.
 - Demostración sin otra PC: escritorio sintético con ventanas movibles, Notas, Archivos, Actividad, dos monitores, chat y transferencias simuladas.
 - Pantalla completa real con F11/Escape y controles de ratón ajustados a cualquier escala DPI.
 - Perfiles Ahorro de datos, Equilibrado y Respuesta rápida, con FPS, resolución y calidad adaptados a la latencia medida.
@@ -26,7 +26,7 @@ Aplicación de asistencia remota para Windows con conexión directa o relay de I
 - Acceso desatendido protegido por contraseña PBKDF2-SHA256 y código TOTP; el secreto TOTP se cifra con la identidad RSA del equipo.
 - Reinicio remoto opcional con invitación interna de reconexión válida durante diez minutos.
 - Transferencia de carpetas y arrastrar/soltar, con compresión ZIP, verificación SHA-256 y protección contra rutas maliciosas.
-- Historial local de conexiones y actualizaciones mediante manifiesto HTTPS con verificación SHA-256.
+- Historial local de conexiones y actualizaciones automáticas desde GitHub Releases, con verificación SHA-256, reemplazo atómico y respaldo de la versión anterior.
 - Sin servicio oculto: el acceso desatendido y el inicio con Windows solo se activan expresamente desde la interfaz y pueden revocarse allí mismo.
 
 ## Iniciar la aplicación
@@ -37,7 +37,7 @@ dotnet run --project .\src\ReaRemote\ReaRemote.csproj
 
 ### Probar el diseño sin otra PC
 
-Abre `dist/GallineroDesk-Demo-x64/GallineroDesk-Demo.exe`. Inicia automáticamente una sesión ficticia; no necesita instalación, .NET ni Internet. En la versión normal también puedes pulsar **Mi equipo → Probar sin otra PC** o iniciar con `--demo`.
+El modo de prueba de desarrollo se puede iniciar con `--demo`. La versión normal no muestra accesos ni etiquetas de demostración. Los paquetes de demo anteriores siguen disponibles como prereleases y no se distribuyen por el canal de actualizaciones estables.
 
 Si prefieres instalarla, ejecuta `dist/GallineroDesk-Demo-Setup-x64.exe`. Crea accesos directos y registra **GallineroDesk Demo** para su desinstalación, en una carpeta distinta de la versión normal. Para generar ese instalador después de publicar la demo, usa `powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-demo-installer.ps1`.
 
@@ -113,7 +113,21 @@ powershell -ExecutionPolicy Bypass -File .\installer\build-installer.ps1
 
 El instalador crea accesos directos, registra la desinstalación por usuario e instala en `%LOCALAPPDATA%\Programs\GallineroDesk`. El instalador y el ejecutable todavía no tienen firma Authenticode; firmarlos exige un certificado de firma de código privado.
 
-Las actualizaciones usan un manifiesto JSON como [update-manifest.example.json](./update-manifest.example.json). La URL del manifiesto y la descarga deben usar HTTPS, y el campo `sha256` debe corresponder exactamente al ejecutable publicado.
+### Actualizaciones automáticas desde GitHub
+
+La aplicación instalada en `%LOCALAPPDATA%\Programs\GallineroDesk\GallineroDesk.exe` busca versiones estables de `jesusrc20/gallinerodesk` al abrir y cada seis horas. Descarga `GallineroDesk.exe`, verifica el SHA-256 que publica GitHub y comprueba que la versión interna coincide. Espera a que no haya visor conectado, anfitrión iniciado, grabación o reconexión pendiente; entonces reemplaza el ejecutable y vuelve a abrir la aplicación. El reemplazo es atómico y conserva `GallineroDesk.exe.previous` como respaldo. No altera identidad, preferencias ni accesos directos.
+
+El repositorio es privado. En cada PC se necesita una sesión de GitHub con acceso al repositorio, autenticada mediante Git Credential Manager o GitHub CLI. La aplicación importa esa sesión sin abrir ventanas de autenticación y la protege mediante DPAPI para el usuario actual de Windows en `%LOCALAPPDATA%\GallineroDesk\github-updates.bin`. No se incluyen tokens en el código, los ejecutables ni las publicaciones. Si cambia la sesión, usa **GallineroDesk Pro → Actualizaciones automáticas → Reconectar GitHub**. No copies ese archivo entre PCs.
+
+La casilla **Mantener GallineroDesk actualizado automáticamente** permite desactivarlo. Los fallos de red no impiden usar la aplicación y se reintentan a los quince minutos. Los portátiles y las ejecuciones desde el código solo comprueban versiones mediante el botón manual. Como alternativa avanzada sigue admitiéndose un manifiesto HTTPS como [update-manifest.example.json](./update-manifest.example.json); dejar el campo vacío selecciona GitHub.
+
+Para publicar una nueva versión, incrementa `Version` en `src/ReaRemote/ReaRemote.csproj`, guarda los cambios en Git y súbelos a `main`. Después ejecuta:
+
+```powershell
+.\tools\publish-release.ps1
+```
+
+El script compila y prueba el código, publica el EXE autocontenido y SHA256SUMS en un borrador de GitHub Releases y lo activa como versión estable solo después de que GitHub confirme su SHA-256. Reutiliza la sesión de Git de esta PC o `GH_TOKEN`/`GITHUB_TOKEN` en un entorno de publicación. No incluye credenciales en los archivos generados. El registro local de la última aplicación se encuentra en `%LOCALAPPDATA%\GallineroDesk\updates\last-result.json`.
 
 ## Seguridad y límites
 
@@ -129,7 +143,7 @@ Las actualizaciones usan un manifiesto JSON como [update-manifest.example.json](
 - El relay no está desplegado automáticamente en un proveedor público: necesitas un servidor, dominio y certificado propios.
 - El acceso desatendido funciona dentro de la sesión interactiva del usuario. La reconexión tras reinicio comienza cuando Windows vuelve a iniciar sesión y GallineroDesk se abre automáticamente; no controla la pantalla segura/UAC ni funciona antes del inicio de sesión porque no instala un servicio de Windows en sesión 0.
 - No hay conexión P2P con STUN/TURN, impresión remota, VPN/túnel TCP genérico, clientes para macOS/Linux/móviles, libreta de direcciones centralizada ni administración empresarial.
-- El ejecutable publicado no está firmado y no incluye instalador, actualización automática ni infraestructura pública; esas piezas requieren certificados, servidores y cuentas externos.
+- El ejecutable todavía no tiene firma Authenticode. El instalador por usuario está disponible en el proyecto; las actualizaciones automáticas utilizan las versiones estables de GitHub y su SHA-256. El relay público sigue requiriendo infraestructura propia.
 
 ## Relación con REA
 

@@ -10,6 +10,7 @@ if (-not (Test-Path -LiteralPath $portableExe)) {
     throw "Publica primero GallineroDesk.exe en $portableExe"
 }
 
+$version = (Get-Item -LiteralPath $portableExe).VersionInfo.FileVersion
 New-Item -ItemType Directory -Path $payloadDirectory -Force | Out-Null
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 Copy-Item -LiteralPath $portableExe -Destination (Join-Path $payloadDirectory 'GallineroDesk.exe') -Force
@@ -31,11 +32,11 @@ InsideCompressed=0
 CAB_FixedSize=0
 CAB_ResvCodeSigning=0
 RebootMode=N
-InstallPrompt=Instalar GallineroDesk 0.8.0 para este usuario?
+InstallPrompt=Instalar GallineroDesk $version para este usuario?
 DisplayLicense=
 FinishMessage=GallineroDesk se instalo correctamente.
 TargetName=$setupPath
-FriendlyName=GallineroDesk 0.8.0
+FriendlyName=GallineroDesk $version
 AppLaunched=install.cmd
 PostInstallCmd=<None>
 AdminQuietInstCmd=
@@ -61,7 +62,7 @@ $iexpress = Join-Path $env:SystemRoot 'System32\iexpress.exe'
 if (-not (Test-Path -LiteralPath $iexpress)) {
     throw 'IExpress no está disponible en esta instalación de Windows.'
 }
-$process = Start-Process -FilePath $iexpress -ArgumentList @('/N', $sedPath) -PassThru -Wait
+$process = Start-Process -FilePath $iexpress -ArgumentList @('/N', $sedPath) -WindowStyle Hidden -PassThru -Wait
 if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $setupPath)) {
     throw "IExpress no pudo crear $setupPath"
 }

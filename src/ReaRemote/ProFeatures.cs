@@ -19,7 +19,6 @@ internal static class AppDataPaths
     public static string CommonData { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "GallineroDesk");
 }
-
 internal static class JsonFile
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -50,6 +49,7 @@ internal sealed class GallineroDeskSettings
     public bool AutoStartWithWindows { get; set; }
     public bool AutoStartLocalHost { get; set; }
     public string UpdateManifestUrl { get; set; } = string.Empty;
+    public bool AutomaticUpdates { get; set; } = true;
     public SessionPermissions DefaultPermissions { get; set; } = new();
 }
 
@@ -447,96 +447,5 @@ internal static class StartupManager
         {
             key.DeleteValue(ValueName, throwOnMissingValue: false);
         }
-    }
-}
-
-internal sealed record UpdateManifest(string Version, string Url, string Sha256);
-internal sealed record UpdateCheckResult(bool UpdateAvailable, Version CurrentVersion, Version? AvailableVersion, UpdateManifest? Manifest, string Message);
-
-internal static class UpdateService
-{
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
-
-    public static async Task<UpdateCheckResult> CheckAsync(string manifestUrl, CancellationToken cancellationToken)
-    {
-        var uri = ValidateRemoteUri(manifestUrl);
-        await using var stream = await Http.GetStreamAsync(uri, cancellationToken);
-        var manifest = await JsonSerializer.DeserializeAsync<UpdateManifest>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web), cancellationToken)
-            ?? throw new InvalidDataException("El manifiesto de actualización está vacío.");
-        if (!Version.TryParse(manifest.Version, out var available))
-        {
-            throw new InvalidDataException("La versión del manifiesto no es válida.");
-        }
-        if (manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
-        {
-            throw new InvalidDataException("El manifiesto no contiene una suma SHA-256 válida.");
-        }
-        ValidateRemoteUri(manifest.Url);
-        var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
-        var hasUpdate = available > current;
-        return new UpdateCheckResult(hasUpdate, current, available, manifest,
-            hasUpdate ? $"GallineroDesk {available} está disponible." : "GallineroDesk está actualizado.");
-    }
-
-    public static async Task<string> DownloadAsync(UpdateManifest manifest, CancellationToken cancellationToken)
-    {
-        var uri = ValidateRemoteUri(manifest.Url);
-        var directory = Path.Combine(AppDataPaths.LocalData, "updates", manifest.Version);
-        Directory.CreateDirectory(directory);
-        var destination = Path.Combine(directory, "GallineroDesk.exe");
-        var temporary = destination + ".download";
-        await using (var source = await Http.GetStreamAsync(uri, cancellationToken))
-        await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, true))
-        {
-            await source.CopyToAsync(output, cancellationToken);
-        }
-        await using var verification = File.OpenRead(temporary);
-        var digest = Convert.ToHexString(await SHA256.HashDataAsync(verification, cancellationToken));
-        if (!string.Equals(digest, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
-        {
-            File.Delete(temporary);
-            throw new InvalidDataException("La actualización descargada no coincide con la suma SHA-256 publicada.");
-        }
-        File.Move(temporary, destination, overwrite: true);
-        return destination;
-    }
-
-    public static bool TryRunUpdateHelper(string[] args)
-    {
-        if (args.Length != 3 || !string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase) ||
-            !int.TryParse(args[2], out var processId))
-        {
-            return false;
-        }
-
-        var target = Path.GetFullPath(args[1]);
-        if (!string.Equals(Path.GetFileName(target), "GallineroDesk.exe", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("El destino de actualización no es válido.");
-        }
-        try
-        {
-            Process.GetProcessById(processId).WaitForExit(60_000);
-        }
-        catch (ArgumentException)
-        {
-        }
-        var source = Environment.ProcessPath ?? throw new InvalidOperationException("No se pudo determinar el ejecutable de actualización.");
-        File.Copy(source, target, overwrite: true);
-        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-        return true;
-    }
-
-    private static Uri ValidateRemoteUri(string value)
-    {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
-        {
-            throw new InvalidDataException("La URL de actualización no es válida.");
-        }
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) && !uri.IsLoopback)
-        {
-            throw new InvalidDataException("Las actualizaciones remotas deben usar HTTPS.");
-        }
-        return uri;
     }
 }
