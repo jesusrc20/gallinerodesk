@@ -4,6 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--local-code", StringComparer.OrdinalIgnoreCase))
+{
+    await LocalDiscoverySmoke.RunAsync();
+    return;
+}
 if (args.Contains("--updates", StringComparer.OrdinalIgnoreCase))
 {
     await UpdateSmoke.RunAsync();

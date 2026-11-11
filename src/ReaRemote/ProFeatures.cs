@@ -48,6 +48,7 @@ internal sealed class GallineroDeskSettings
     public bool ShareAudio { get; set; } = true;
     public bool AutoStartWithWindows { get; set; }
     public bool AutoStartLocalHost { get; set; }
+    public bool AvailableOnOpen { get; set; } = true;
     public string UpdateManifestUrl { get; set; } = string.Empty;
     public bool AutomaticUpdates { get; set; } = true;
     public SessionPermissions DefaultPermissions { get; set; } = new();

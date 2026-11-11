@@ -55,7 +55,7 @@ public partial class MainWindow
         {
             _settings.UpdateManifestUrl = UpdateManifestTextBox.Text.Trim();
             SettingsStore.Save(_settings);
-            UpdateStatusTextBlock.Text = "Buscando nuevas versiones en GitHub…";
+            UpdateStatusTextBlock.Text = "Buscando nuevas versiones en el canal público…";
             var result = await UpdateService.CheckAsync(_settings.UpdateManifestUrl, timeout.Token);
             UpdateStatusTextBlock.Text = result.Message;
             if (!result.UpdateAvailable || result.Manifest is null) return;
@@ -69,7 +69,7 @@ public partial class MainWindow
             if (_updatesCancellation.IsCancellationRequested) return;
             _pendingUpdate = (result.Manifest, package);
             _pendingUpdateIsAutomatic = automatic;
-            UpdateStatusTextBlock.Text = "Actualización descargada y verificada. Se aplicará cuando no estés compartiendo ni conectado a otro equipo.";
+            UpdateStatusTextBlock.Text = "Actualización descargada y verificada. Se aplicará cuando termine cualquier sesión activa.";
             if (!automatic) await TryApplyPendingUpdateAsync();
         }
         catch (OperationCanceledException) when (_updatesCancellation.IsCancellationRequested) { }
@@ -88,16 +88,18 @@ public partial class MainWindow
         }
     }
 
-    private Task TryApplyPendingUpdateAsync()
+    private async Task TryApplyPendingUpdateAsync()
     {
-        if (_pendingUpdate is not { } pending || _applyingUpdate || _updatesCancellation.IsCancellationRequested) return Task.CompletedTask;
-        if (!UpdateService.CanApply(_viewer.IsConnected || _startingDemo, _host is not null, _recording is not null,
-                _reconnectCancellation is { IsCancellationRequested: false })) return Task.CompletedTask;
+        if (_pendingUpdate is not { } pending || _applyingUpdate || _updatesCancellation.IsCancellationRequested) return;
+        if (!UpdateService.CanApply(_viewer.IsConnected || _startingDemo || _connectingByCode || _changingAvailability, _host?.IsBusy == true, _recording is not null,
+                _reconnectCancellation is { IsCancellationRequested: false })) return;
+        if (_host is not null && !_host.TryPauseForUpdate()) return;
         _applyingUpdate = true;
         try
         {
             UpdateService.VerifyHash(pending.Path, pending.Manifest.Sha256);
             var target = Environment.ProcessPath ?? throw new IOException("No se encontró la aplicación instalada.");
+            await StopHostAsync();
             UpdateStatusTextBlock.Text = "Aplicando actualización. GallineroDesk se abrirá de nuevo en unos segundos…";
             UpdateService.StartInstaller(pending.Path, target, pending.Manifest.Sha256);
             System.Windows.Application.Current.Shutdown();
@@ -106,9 +108,9 @@ public partial class MainWindow
         {
             _applyingUpdate = false;
             _pendingUpdate = null;
+            if (_settings.AvailableOnOpen) await SetAvailabilityAsync(true, persist: false);
             throw;
         }
-        return Task.CompletedTask;
     }
 
     private void AutomaticUpdatesCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -122,21 +124,4 @@ public partial class MainWindow
             : "Actualizaciones automáticas desactivadas. Puedes buscarlas manualmente.";
     }
 
-    private async void ReconnectGitHubButton_Click(object sender, RoutedEventArgs e)
-    {
-        ReconnectGitHubButton.IsEnabled = false;
-        try
-        {
-            UpdateStatusTextBlock.Text = "Buscando la sesión de GitHub de esta PC…";
-            if (!await GitHubUpdateCredentials.ImportAsync(_updatesCancellation.Token))
-            {
-                UpdateStatusTextBlock.Text = "Inicia sesión con Git Credential Manager o GitHub CLI en esta PC y vuelve a intentarlo.";
-                return;
-            }
-            await CheckForUpdatesAsync(automatic: false);
-        }
-        catch (OperationCanceledException) when (_updatesCancellation.IsCancellationRequested) { }
-        catch (Exception exception) { UpdateStatusTextBlock.Text = exception.Message; }
-        finally { if (!_updatesCancellation.IsCancellationRequested) ReconnectGitHubButton.IsEnabled = true; }
-    }
 }

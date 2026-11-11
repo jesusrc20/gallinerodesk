@@ -25,6 +25,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     private FileTransferManager? _fileTransfers;
     private SessionWriter? _activeWriter;
     private CancellationTokenSource? _activeSessionCancellation;
+    private bool _pausedForUpdate;
 
     public RemoteHost(IPAddress? bindAddress = null)
     {
@@ -42,10 +43,21 @@ internal sealed class RemoteHost : IAsyncDisposable
     public event Action<ConnectionHistoryEntry>? AuditEvent;
 
     public bool EnableAudio { get; set; } = true;
+    public bool LocalNetworkOnly { get; set; } = true;
     public SessionPermissions DefaultPermissions { get; set; } = SessionPermissions.All;
     public SessionPermissions CurrentPermissions { get; private set; } = new(false, false, false, false, false, false, false);
     public bool IsRunning => _serverCancellation is not null;
     public bool HasActiveSession => _activeWriter is not null;
+    public bool IsBusy { get { lock (_stateGate) return _activeClient is not null || _activeWriter is not null; } }
+    public bool TryPauseForUpdate()
+    {
+        lock (_stateGate)
+        {
+            if (_activeClient is not null || _activeWriter is not null) return false;
+            _pausedForUpdate = true;
+            return true;
+        }
+    }
     public string SessionCode => _identity?.Code ?? PersistentDeviceIdentity.Code;
     public string Fingerprint => _identity?.Fingerprint ?? string.Empty;
     public int Port { get; private set; }
@@ -54,11 +66,12 @@ internal sealed class RemoteHost : IAsyncDisposable
     public Task StartAsync(int port)
     {
         EnsureNotRunning();
+        _pausedForUpdate = false;
         _identity = SessionIdentity.Create();
         _serverCancellation = new CancellationTokenSource();
         _listener = new TcpListener(_bindAddress, port);
         _listener.Start(4);
-        Port = port;
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         Mode = "local";
         _acceptLoop = AcceptLoopAsync(_serverCancellation.Token);
         StatusChanged?.Invoke($"Esperando una conexión local en el puerto {port}.");
@@ -171,7 +184,7 @@ internal sealed class RemoteHost : IAsyncDisposable
         {
             try
             {
-                await loop;
+                await loop.ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -209,10 +222,18 @@ internal sealed class RemoteHost : IAsyncDisposable
             TcpClient? client = null;
             try
             {
-                client = await _listener!.AcceptTcpClientAsync(cancellationToken);
+                var listener = _listener;
+                if (listener is null) break;
+                client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                if (LocalNetworkOnly && (client.Client.RemoteEndPoint is not IPEndPoint peer || !LocalDiscovery.IsLocalAddress(peer.Address)))
+                {
+                    client.Dispose();
+                    continue;
+                }
                 client.NoDelay = true;
                 lock (_stateGate)
                 {
+                    if (_pausedForUpdate) { client.Dispose(); continue; }
                     _activeClient = client;
                 }
                 await AuthenticateServerAndRunAsync(client.GetStream(), client.Client.RemoteEndPoint?.ToString() ?? "equipo desconocido", cancellationToken);
@@ -613,5 +634,5 @@ internal sealed class RemoteHost : IAsyncDisposable
         return string.IsNullOrWhiteSpace(clean) ? "Cliente GallineroDesk" : clean;
     }
 
-    public async ValueTask DisposeAsync() => await StopAsync();
+    public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
 }

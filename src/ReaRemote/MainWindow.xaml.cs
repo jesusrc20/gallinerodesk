@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         DemoNetworkComboBox.SelectedIndex = 0;
         SessionCodeTextBox.Text = PersistentDeviceIdentity.Code;
         _settings = SettingsStore.Load();
+        if (UpdateService.IsLegacyPrivateSource(_settings.UpdateManifestUrl)) _settings.UpdateManifestUrl = string.Empty;
         ApplyStoredSettings();
         RefreshDeviceBook();
         RefreshHistory();
@@ -165,29 +166,7 @@ public partial class MainWindow : Window
 
     private async void StartHostButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryReadPort(HostPortTextBox.Text, out var port))
-        {
-            ShowError("El puerto debe ser un número entre 1024 y 65535.");
-            return;
-        }
-
-        try
-        {
-            SetHostStartButtons(false);
-            _host = CreateHost();
-            await _host.StartAsync(port);
-            ApplyStartedHost(string.Join("   ·   ", SessionIdentity.GetLocalIpv4Addresses().Select(address => $"{address}:{port}")));
-        }
-        catch (Exception exception)
-        {
-            SetHostStartButtons(true);
-            ShowError($"No se pudo iniciar el anfitrión: {exception.Message}");
-            if (_host is not null)
-            {
-                await _host.DisposeAsync();
-                _host = null;
-            }
-        }
+        await SetAvailabilityAsync(true);
     }
 
     private async void StartInternetHostButton_Click(object sender, RoutedEventArgs e)
@@ -218,9 +197,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private RemoteHost CreateHost()
+    private RemoteHost CreateHost(System.Net.IPAddress? bindAddress = null)
     {
-        var host = new RemoteHost
+        var host = new RemoteHost(bindAddress)
         {
             ConsentRequested = RequestConsentAsync,
             FileOffered = PromptForIncomingFileAsync,
@@ -259,11 +238,14 @@ public partial class MainWindow : Window
 
     private async void StopHostButton_Click(object sender, RoutedEventArgs e)
     {
-        await StopHostAsync();
+        await SetAvailabilityAsync(false);
     }
 
     private async Task StopHostAsync()
     {
+        var discovery = _localDiscovery;
+        _localDiscovery = null;
+        if (discovery is not null) await discovery.DisposeAsync();
         var host = _host;
         _host = null;
         if (host is not null)
@@ -273,9 +255,12 @@ public partial class MainWindow : Window
 
         SetHostStartButtons(true);
         StopHostButton.IsEnabled = false;
+        StopHostButton.Visibility = Visibility.Collapsed;
+        HostSendFileButton.Visibility = Visibility.Collapsed;
+        HostSendFolderButton.Visibility = Visibility.Collapsed;
         HostSendFileButton.IsEnabled = false;
         HostSendFolderButton.IsEnabled = false;
-        CopySessionButton.IsEnabled = false;
+        CopySessionButton.IsEnabled = true;
         HostPortTextBox.IsEnabled = true;
         ShareAudioCheckBox.IsEnabled = true;
         SessionCodeTextBox.Text = PersistentDeviceIdentity.Code;
@@ -303,7 +288,7 @@ public partial class MainWindow : Window
 
     private void Host_StatusChanged(string message)
     {
-        Dispatcher.BeginInvoke(() => StatusTextBlock.Text = message);
+        Dispatcher.BeginInvoke(() => StatusTextBlock.Text = message == "Anfitrión detenido." && _host?.IsRunning == true ? "Disponible en la red local por código." : message);
     }
 
     private void Host_SessionActivityChanged(bool active, string description)
@@ -312,15 +297,21 @@ public partial class MainWindow : Window
         {
             if (active)
             {
+                StopHostButton.Visibility = Visibility.Visible;
+                HostSendFileButton.Visibility = Visibility.Visible;
+                HostSendFolderButton.Visibility = Visibility.Visible;
                 HostSendFileButton.IsEnabled = _host?.CurrentPermissions.Files == true;
                 HostSendFolderButton.IsEnabled = _host?.CurrentPermissions.Files == true;
                 SetHostBanner(true, "CONTROL REMOTO ACTIVO", description + ". Pulsa Detener para cortar el acceso inmediatamente.");
             }
             else if (_host?.IsRunning == true)
             {
+                StopHostButton.Visibility = Visibility.Collapsed;
+                HostSendFileButton.Visibility = Visibility.Collapsed;
+                HostSendFolderButton.Visibility = Visibility.Collapsed;
                 HostSendFileButton.IsEnabled = false;
                 HostSendFolderButton.IsEnabled = false;
-                SetHostBanner(false, "Esperando conexión", "El equipo sigue disponible, pero nadie está viendo ni controlando la pantalla.");
+                SetHostBanner(false, "Disponible en esta red", "El equipo sigue disponible, pero nadie está viendo ni controlando la pantalla.");
             }
         });
     }
@@ -336,60 +327,13 @@ public partial class MainWindow : Window
 
     private void CopySessionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_host is null)
-        {
-            return;
-        }
-
-        var details = $"GallineroDesk\nRuta: {HostAddressesTextBox.Text}\nModo: {_host.Mode}\nPuerto local: {_host.Port}\nCódigo único: {_host.SessionCode}";
-        System.Windows.Clipboard.SetText(details);
-        StatusTextBlock.Text = "Datos de conexión copiados. Compártelos por un canal confiable.";
+        System.Windows.Clipboard.SetText(PersistentDeviceIdentity.Code);
+        StatusTextBlock.Text = "Código copiado. Compártelo con la persona que te ayudará.";
     }
 
     private async void ConnectButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryReadPort(ViewerPortTextBox.Text, out var port))
-        {
-            ShowError("El puerto debe ser un número entre 1024 y 65535.");
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(ViewerHostTextBox.Text) || !IsValidDeviceCode(ViewerCodeTextBox.Text))
-        {
-            ShowError("Introduce la dirección y el código único de nueve dígitos.");
-            return;
-        }
-
-        SetViewerConnectButtons(false);
-        StatusTextBlock.Text = "Conectando y verificando la huella TLS…";
-        try
-        {
-            _viewer.PreferredPerformanceMode = SelectedPerformanceMode;
-            var credentials = ReadViewerCredentials();
-            var code = ViewerCodeTextBox.Text.Trim();
-            var host = ViewerHostTextBox.Text.Trim();
-            var response = await _viewer.ConnectAsync(
-                host,
-                port,
-                code,
-                credentials);
-
-            if (!response.Accepted)
-            {
-                SetViewerConnectButtons(true);
-                ShowError(response.Message);
-                return;
-            }
-            _lastConnectionPlan = new ViewerConnectionPlan(false, null, host, port, code, credentials);
-            RecordOutgoingHistory(code, $"{host}:{port}", "Conectado", response.GrantedPermissions);
-            ApplyConnectedViewer(response, "red local");
-        }
-        catch (Exception exception)
-        {
-            SetViewerConnectButtons(true);
-            DisconnectButton.IsEnabled = false;
-            RecordOutgoingHistory(ViewerCodeTextBox.Text.Trim(), ViewerHostTextBox.Text.Trim(), $"Error: {exception.Message}", null);
-            ShowError($"No se pudo conectar: {exception.Message}");
-        }
+        await ConnectByCodeAsync(ViewerCodeTextBox.Text);
     }
 
     private async void ConnectInternetButton_Click(object sender, RoutedEventArgs e)
@@ -452,6 +396,7 @@ public partial class MainWindow : Window
     {
         ConnectButton.IsEnabled = enabled;
         ConnectInternetButton.IsEnabled = enabled;
+        QuickConnectButton.IsEnabled = enabled;
     }
 
     private async void DisconnectButton_Click(object sender, RoutedEventArgs e)
@@ -1406,7 +1351,7 @@ public partial class MainWindow : Window
         PermissionChatCheckBox.IsChecked = permissions.Chat;
         PermissionRestartCheckBox.IsChecked = permissions.Restart;
         StartWithWindowsCheckBox.IsChecked = StartupManager.IsEnabled;
-        AutoStartLocalHostCheckBox.IsChecked = _settings.AutoStartLocalHost;
+        AutoStartLocalHostCheckBox.IsChecked = _settings.AvailableOnOpen;
         UpdateManifestTextBox.Text = _settings.UpdateManifestUrl;
         AutomaticUpdatesCheckBox.IsChecked = _settings.AutomaticUpdates;
     }
@@ -1418,6 +1363,12 @@ public partial class MainWindow : Window
             return;
         }
         _autoStartProcessed = true;
+        var localVerificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--local-verify");
+        if (localVerificationIndex >= 0)
+        {
+            await VerifyLocalUiAsync(Environment.GetCommandLineArgs().ElementAtOrDefault(localVerificationIndex + 1) ?? "analysis-local");
+            return;
+        }
         var verificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--demo-verify");
         if (verificationIndex >= 0)
         {
@@ -1429,10 +1380,8 @@ public partial class MainWindow : Window
             await StartDemoAsync();
             return;
         }
-        if (_settings.AutoStartLocalHost && _host is null)
-        {
-            await Dispatcher.InvokeAsync(() => StartHostButton_Click(this, new RoutedEventArgs()));
-        }
+        if (_settings.AvailableOnOpen) await SetAvailabilityAsync(true, persist: false);
+        else { AvailabilityTextBlock.Text = "Acceso pausado. Pulsa Reanudar acceso para estar disponible."; ToggleAvailabilityButton.Content = "Reanudar acceso"; }
         InitializeUpdates();
     }
 
@@ -1617,6 +1566,7 @@ public partial class MainWindow : Window
             StartupManager.SetEnabled(StartWithWindowsCheckBox.IsChecked == true);
             _settings.AutoStartWithWindows = StartWithWindowsCheckBox.IsChecked == true;
             _settings.AutoStartLocalHost = AutoStartLocalHostCheckBox.IsChecked == true;
+            _settings.AvailableOnOpen = AutoStartLocalHostCheckBox.IsChecked == true;
             _settings.LocalPort = TryReadPort(HostPortTextBox.Text, out var port) ? port : 49152;
             _settings.RelayUrl = RelayUrlTextBox.Text.Trim();
             _settings.ShareAudio = ShareAudioCheckBox.IsChecked == true;
@@ -1735,6 +1685,8 @@ public partial class MainWindow : Window
         {
             _updatesCancellation.Cancel();
             _updatesTimer?.Stop();
+            _localConnectionCancellation.Cancel();
+            _localDiscovery?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _reconnectCancellation?.Cancel();
             _clipboardTimer.Stop();
             _settings.RelayUrl = RelayUrlTextBox.Text.Trim();

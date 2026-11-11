@@ -17,7 +17,7 @@ internal static class UpdateSmoke
             var payload = await File.ReadAllBytesAsync(Environment.ProcessPath!);
             var version = UpdateClient.ParseVersion(FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).FileVersion!).ToString(4);
             var digest = Convert.ToHexString(SHA256.HashData(payload));
-            const string assetUrl = "https://api.github.com/repos/jesusrc20/gallinerodesk/releases/assets/123";
+            const string assetUrl = "https://api.github.com/repos/jesusrc20/gallinerodesk-updates/releases/assets/123";
             const string cdnUrl = "https://release-assets.githubusercontent.com/test/package";
             var manifest = new UpdateManifest(version, assetUrl, digest);
             var requests = new List<(string Url, string? Authorization)>();
@@ -25,6 +25,7 @@ internal static class UpdateSmoke
             {
                 var url = request.RequestUri!.AbsoluteUri;
                 requests.Add((url, request.Headers.Authorization?.ToString()));
+                if (url == UpdateService.PublicManifestUrl) return Task.FromResult(Json(manifest));
                 if (url == UpdateService.GitHubLatestUrl)
                     return Task.FromResult(Json(new
                     {
@@ -40,17 +41,22 @@ internal static class UpdateSmoke
                 }
                 if (url == cdnUrl) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) });
                 if (url == "https://updates.test/equal") return Task.FromResult(Json(new UpdateManifest("0.10.0", cdnUrl, digest)));
+                if (url == "https://updates.test/bom") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(new byte[] { 0xEF, 0xBB, 0xBF }.Concat(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest, new JsonSerializerOptions(JsonSerializerDefaults.Web)))).ToArray())
+                });
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             }));
-            var client = new UpdateClient(http, _ => Task.FromResult<string?>("test-session"), new Version(0, 0), directory);
+            var client = new UpdateClient(http, new Version(0, 0), directory);
             var check = await client.CheckAsync("", CancellationToken.None);
-            Require(check.UpdateAvailable && check.Manifest?.Sha256 == digest, "No descubrió la versión estable privada.");
+            Require(check.UpdateAvailable && check.Manifest?.Sha256 == digest, "No descubrió la versión estable pública.");
             var downloaded = await client.DownloadAsync(check.Manifest!, CancellationToken.None);
             Require(File.Exists(downloaded) && UpdateService.HashFile(downloaded) == digest, "La descarga verificada no quedó disponible.");
-            Require(requests.Where(value => value.Url.StartsWith("https://api.github.com/")).All(value => value.Authorization == "Bearer test-session"), "Falta autenticación privada.");
-            Require(requests.Single(value => value.Url == cdnUrl).Authorization is null, "Se filtró el token a la CDN.");
+            Require(requests.All(value => value.Authorization is null), "El actualizador intentó usar autenticación.");
+            Require((await client.CheckAsync(UpdateService.GitHubLatestUrl, CancellationToken.None)).UpdateAvailable, "Falló el descubrimiento por la API pública.");
+            Require((await client.CheckAsync("https://updates.test/bom", CancellationToken.None)).UpdateAvailable, "No admitió un manifiesto UTF-8 con BOM.");
 
-            var sameVersionClient = new UpdateClient(http, _ => Task.FromResult<string?>(null), new Version(0, 10, 0, 0), directory);
+            var sameVersionClient = new UpdateClient(http, new Version(0, 10, 0, 0), directory);
             Require(!(await sameVersionClient.CheckAsync("https://updates.test/equal", CancellationToken.None)).UpdateAvailable, "Confundió versiones de tres y cuatro componentes.");
             await RejectAsync(() => sameVersionClient.DownloadAsync(new UpdateManifest("0.9.0", cdnUrl, digest), CancellationToken.None), "Aceptó un downgrade.");
             await RejectAsync(() => client.DownloadAsync(manifest with { Version = "../../fuera" }, CancellationToken.None), "Aceptó una ruta como versión.");
@@ -63,8 +69,8 @@ internal static class UpdateSmoke
 
             using (var prereleaseHttp = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Json(new { draft = false, prerelease = true })))))
             {
-                var prereleaseClient = new UpdateClient(prereleaseHttp, _ => Task.FromResult<string?>(null), new Version(0, 0), directory);
-                await RejectAsync(() => prereleaseClient.CheckAsync("", CancellationToken.None), "Aceptó una prerelease en el canal estable.");
+                var prereleaseClient = new UpdateClient(prereleaseHttp, new Version(0, 0), directory);
+                await RejectAsync(() => prereleaseClient.CheckAsync(UpdateService.GitHubLatestUrl, CancellationToken.None), "Aceptó una prerelease en el canal estable.");
             }
 
             using (var cancellation = new CancellationTokenSource())
@@ -85,10 +91,9 @@ internal static class UpdateSmoke
             Require(UpdateService.CanApply(false, false, false, false), "No permitió actualizar estando libre.");
             Require(!UpdateService.CanApply(true, false, false, false) && !UpdateService.CanApply(false, true, false, false)
                 && !UpdateService.CanApply(false, false, true, false) && !UpdateService.CanApply(false, false, false, true), "Permite interrumpir una sesión o grabación.");
-            const string sampleToken = "synthetic-private-session-for-dpapi-test";
-            var protectedBytes = GitHubUpdateCredentials.Protect(sampleToken);
-            Require(!Encoding.UTF8.GetString(protectedBytes).Contains(sampleToken) && GitHubUpdateCredentials.Unprotect(protectedBytes) == sampleToken, "Falló la protección de credenciales de Windows.");
-            Console.WriteLine("OK UPDATES: GitHub privado, credenciales limitadas al repositorio, redirección sin token, SHA-256, versión del EXE, cancelación y limpieza, rechazo de downgrade/HTTP/rutas, reemplazo atómico, respaldo, sesiones activas y DPAPI.");
+            Require(UpdateService.IsLegacyPrivateSource("https://api.github.com/repos/jesusrc20/gallinerodesk/releases/latest"), "No detectó el canal privado anterior.");
+            Require(!UpdateService.IsLegacyPrivateSource(UpdateService.PublicManifestUrl), "Confundió el canal público con el privado.");
+            Console.WriteLine("OK UPDATES: manifiesto y API públicos sin autenticación, redirecciones sin credenciales, SHA-256, versión del EXE, cancelación y limpieza, rechazo de downgrade/HTTP/rutas, reemplazo atómico, respaldo, sesiones activas y migración del canal privado.");
         }
         finally { Directory.Delete(directory, true); }
     }
@@ -101,11 +106,11 @@ internal static class UpdateSmoke
         {
             // The live probe acts as an older installation, while still validating the actual EXE version.
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-            var client = new UpdateClient(http, GitHubUpdateCredentials.GetAsync, new Version(0, 0), Path.Combine(AppDataPaths.LocalData, "updates"));
+            var client = new UpdateClient(http, new Version(0, 0), Path.Combine(AppDataPaths.LocalData, "updates"));
             var path = await client.DownloadAsync(check.Manifest!, CancellationToken.None);
             Console.WriteLine("OK LIVE DOWNLOAD: " + path);
         }
-        Console.WriteLine($"OK LIVE GITHUB: versión estable {check.AvailableVersion}; credencial local protegida: {File.Exists(GitHubUpdateCredentials.CredentialPath)}.");
+        Console.WriteLine($"OK LIVE PUBLIC: versión estable {check.AvailableVersion}; sin autenticación ni credenciales locales.");
     }
 
     private sealed class FakeHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler

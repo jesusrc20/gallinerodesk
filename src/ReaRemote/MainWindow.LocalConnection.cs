@@ -1,0 +1,136 @@
+using System.Net.Sockets;
+using System.Windows;
+using System.Windows.Input;
+
+namespace ReaRemote;
+
+public partial class MainWindow
+{
+    private LocalDiscoveryResponder? _localDiscovery;
+    private readonly CancellationTokenSource _localConnectionCancellation = new();
+    private bool _changingAvailability;
+    private bool _connectingByCode;
+    private bool _localVerification;
+
+    private async Task SetAvailabilityAsync(bool available, bool persist = true)
+    {
+        if (_changingAvailability || _applyingUpdate) return;
+        _changingAvailability = true;
+        ToggleAvailabilityButton.IsEnabled = false;
+        try
+        {
+            if (available)
+            {
+                if (_host?.IsRunning != true)
+                {
+                    var preferredPort = _localVerification ? 0 : TryReadPort(HostPortTextBox.Text, out var configured) ? configured : 49152;
+                    for (var attempt = 0; attempt < 12; attempt++)
+                    {
+                        var host = CreateHost(_localVerification ? System.Net.IPAddress.Loopback : null);
+                        try
+                        {
+                            await host.StartAsync(attempt < 11 && preferredPort + attempt <= 65535 ? preferredPort + attempt : 0);
+                            _host = host;
+                            break;
+                        }
+                        catch (SocketException exception) when (exception.SocketErrorCode == SocketError.AddressAlreadyInUse)
+                        {
+                            await host.DisposeAsync();
+                            if (attempt == 11) throw;
+                        }
+                        catch { await host.DisposeAsync(); throw; }
+                    }
+                    var active = _host ?? throw new InvalidOperationException("No se pudo iniciar la conexión local.");
+                    _localDiscovery = new LocalDiscoveryResponder(active.SessionCode, active.Port, active.Fingerprint,
+                        _localVerification ? new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0) : null);
+                    HostPortTextBox.Text = active.Port.ToString();
+                    ApplyStartedHost(string.Join("   ·   ", SessionIdentity.GetLocalIpv4Addresses().Select(address => $"{address}:{active.Port}")));
+                    SetHostStartButtons(false);
+                    SetHostBanner(false, "Disponible en esta red", "Comparte tu código. Tú decides si aceptas cada solicitud de acceso.");
+                }
+                AvailabilityTextBlock.Text = "Disponible en la red local. Nadie puede ver tu pantalla sin tu autorización.";
+                StatusTextBlock.Text = "Disponible en la red local por código.";
+                ToggleAvailabilityButton.Content = "Pausar acceso";
+            }
+            else
+            {
+                await StopHostAsync();
+                AvailabilityTextBlock.Text = "Acceso pausado. Puedes conectarte a otro equipo o reanudar cuando quieras.";
+                ToggleAvailabilityButton.Content = "Reanudar acceso";
+            }
+            _settings.AvailableOnOpen = available;
+            AutoStartLocalHostCheckBox.IsChecked = available;
+            if (persist) SettingsStore.Save(_settings);
+        }
+        catch (Exception exception)
+        {
+            await StopHostAsync();
+            ToggleAvailabilityButton.Content = "Reintentar acceso";
+            AvailabilityTextBlock.Text = "No se pudo activar el acceso local: " + exception.Message;
+            StatusTextBlock.Text = AvailabilityTextBlock.Text;
+        }
+        finally
+        {
+            _changingAvailability = false;
+            ToggleAvailabilityButton.IsEnabled = true;
+        }
+    }
+
+    private async void ToggleAvailabilityButton_Click(object sender, RoutedEventArgs e) => await SetAvailabilityAsync(_host is null);
+
+    private async void QuickConnectButton_Click(object sender, RoutedEventArgs e) => await ConnectByCodeAsync(QuickConnectCodeTextBox.Text);
+
+    private async void QuickConnectCodeTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await ConnectByCodeAsync(QuickConnectCodeTextBox.Text);
+    }
+
+    private async Task ConnectByCodeAsync(string value)
+    {
+        if (_connectingByCode || _viewer.IsConnected || _applyingUpdate) return;
+        var code = string.Concat(value.Where(character => character is not (' ' or '-')));
+        if (!LocalDiscovery.ValidCode(code)) { ShowConnectionStatus("Escribe el código de nueve dígitos del otro equipo."); return; }
+        if (code == PersistentDeviceIdentity.Code) { ShowConnectionStatus("Ese es tu código. Escribe el código de la otra computadora."); return; }
+        _connectingByCode = true;
+        SetViewerConnectButtons(false);
+        try
+        {
+            ViewerCodeTextBox.Text = code;
+            QuickConnectCodeTextBox.Text = code;
+            ShowConnectionStatus("Buscando el equipo en la red local…");
+            var endpoint = await LocalDiscovery.FindAsync(code, _localConnectionCancellation.Token);
+            if (endpoint is null)
+            {
+                ShowConnectionStatus("No encontramos ese código. Abre GallineroDesk en la otra PC, comprueba que esté disponible y que ambos equipos estén en la misma red.");
+                return;
+            }
+            ShowConnectionStatus("Equipo encontrado. Esperando que la otra persona acepte…");
+            _viewer.PreferredPerformanceMode = SelectedPerformanceMode;
+            var credentials = ReadViewerCredentials();
+            var response = await _viewer.ConnectDiscoveredAsync(endpoint, code, credentials, _localConnectionCancellation.Token);
+            if (!response.Accepted) { ShowConnectionStatus(response.Message); return; }
+            ViewerHostTextBox.Text = endpoint.Address.ToString();
+            ViewerPortTextBox.Text = endpoint.Port.ToString();
+            _lastConnectionPlan = new ViewerConnectionPlan(false, null, endpoint.Address.ToString(), endpoint.Port, code, credentials);
+            RecordOutgoingHistory(code, "Red local · por código", "Conectado", response.GrantedPermissions);
+            NavigationTabs.SelectedItem = ConnectTab;
+            ApplyConnectedViewer(response, "red local · código único");
+            ShowConnectionStatus("Conectado al equipo " + code + ".");
+        }
+        catch (OperationCanceledException) when (_localConnectionCancellation.IsCancellationRequested) { }
+        catch (Exception exception) { ShowConnectionStatus("No se pudo conectar: " + exception.Message); }
+        finally
+        {
+            _connectingByCode = false;
+            if (!_localConnectionCancellation.IsCancellationRequested) SetViewerConnectButtons(!_viewer.IsConnected);
+        }
+    }
+
+    private void ShowConnectionStatus(string message)
+    {
+        QuickConnectionStatusTextBlock.Text = message;
+        StatusTextBlock.Text = message;
+    }
+}

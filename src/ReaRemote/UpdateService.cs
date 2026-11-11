@@ -15,18 +15,23 @@ internal sealed record UpdateCheckResult(bool UpdateAvailable, Version CurrentVe
 
 internal static class UpdateService
 {
-    internal const string Repository = "jesusrc20/gallinerodesk";
+    internal const string Repository = "jesusrc20/gallinerodesk-updates";
     internal const string GitHubLatestUrl = "https://api.github.com/repos/" + Repository + "/releases/latest";
+    internal const string PublicManifestUrl = "https://github.com/" + Repository + "/releases/latest/download/update-manifest.json";
     internal static readonly Version CurrentVersion = UpdateClient.Normalize(Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0));
     public static string DisplayVersion => CurrentVersion.ToString(3);
     internal static string InstalledExecutable => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GallineroDesk", "GallineroDesk.exe");
     public static bool IsInstalled => string.Equals(Environment.ProcessPath, InstalledExecutable, StringComparison.OrdinalIgnoreCase);
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(5) };
-    private static readonly UpdateClient Client = new(Http, GitHubUpdateCredentials.GetAsync, CurrentVersion, Path.Combine(AppDataPaths.LocalData, "updates"));
+    private static readonly UpdateClient Client = new(Http, CurrentVersion, Path.Combine(AppDataPaths.LocalData, "updates"));
 
     public static Task<UpdateCheckResult> CheckAsync(string source, CancellationToken token) => Client.CheckAsync(source, token);
     public static Task<string> DownloadAsync(UpdateManifest manifest, CancellationToken token, IProgress<int>? progress = null) => Client.DownloadAsync(manifest, token, progress);
-    internal static bool CanApply(bool viewerConnected, bool hostRunning, bool recording, bool reconnecting) => !viewerConnected && !hostRunning && !recording && !reconnecting;
+    internal static bool CanApply(bool viewerConnected, bool hostBusy, bool recording, bool reconnecting) => !viewerConnected && !hostBusy && !recording && !reconnecting;
+    internal static bool IsLegacyPrivateSource(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && uri.Host is "api.github.com" or "github.com" or "raw.githubusercontent.com"
+        && (uri.AbsolutePath.StartsWith("/repos/jesusrc20/gallinerodesk/", StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath.StartsWith("/jesusrc20/gallinerodesk/", StringComparison.OrdinalIgnoreCase));
 
     public static void StartInstaller(string package, string target, string sha256, int? parentProcessId = null)
     {
@@ -124,14 +129,14 @@ internal static class UpdateService
     }
 }
 
-internal sealed class UpdateClient(HttpClient http, Func<CancellationToken, Task<string?>> tokenProvider, Version currentVersion, string downloadRoot)
+internal sealed class UpdateClient(HttpClient http, Version currentVersion, string downloadRoot)
 {
     private const long MaximumPackageSize = 512L * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<UpdateCheckResult> CheckAsync(string source, CancellationToken cancellationToken)
     {
-        var uri = ValidateUri(string.IsNullOrWhiteSpace(source) ? UpdateService.GitHubLatestUrl : source);
+        var uri = ValidateUri(string.IsNullOrWhiteSpace(source) ? UpdateService.PublicManifestUrl : source);
         using var response = await SendAsync(uri, false, cancellationToken).ConfigureAwait(false);
         var json = await ReadMetadataAsync(response, cancellationToken).ConfigureAwait(false);
         UpdateManifest manifest;
@@ -212,7 +217,6 @@ internal sealed class UpdateClient(HttpClient http, Func<CancellationToken, Task
 
     private async Task<HttpResponseMessage> SendAsync(Uri uri, bool binary, CancellationToken cancellationToken)
     {
-        var token = IsRepositoryApi(uri) ? await tokenProvider(cancellationToken).ConfigureAwait(false) : null;
         for (var redirects = 0; redirects < 6; redirects++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
@@ -222,7 +226,6 @@ internal sealed class UpdateClient(HttpClient http, Func<CancellationToken, Task
             if (IsRepositoryApi(uri))
             {
                 request.Headers.Add("X-GitHub-Api-Version", "2026-03-10");
-                if (!string.IsNullOrWhiteSpace(token)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             }
             var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
@@ -232,7 +235,7 @@ internal sealed class UpdateClient(HttpClient http, Func<CancellationToken, Task
                 if (location is null) throw new InvalidDataException("GitHub devolvió una redirección vacía.");
                 var next = ValidateUri(new Uri(uri, location).AbsoluteUri);
                 if (!uri.IsLoopback && next.IsLoopback) throw new InvalidDataException("La actualización redirige a una dirección local.");
-                uri = next; // Authorization is added only to the exact repository API, never to the asset CDN.
+                uri = next; // Updates are always anonymous, including redirects and the public GitHub API.
                 continue;
             }
             if (!response.IsSuccessStatusCode)
@@ -240,7 +243,7 @@ internal sealed class UpdateClient(HttpClient http, Func<CancellationToken, Task
                 var status = response.StatusCode;
                 response.Dispose();
                 if (IsRepositoryApi(uri) && status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
-                    throw new InvalidOperationException("No se pudo acceder a las versiones privadas. Usa «Reconectar GitHub» y comprueba el acceso a gallinerodesk.");
+                    throw new InvalidOperationException("El canal público de actualizaciones no está disponible. Se volverá a intentar; no necesitas iniciar sesión.");
                 throw new HttpRequestException($"El servidor de actualizaciones respondió {(int)status}.");
             }
             return response;
@@ -261,7 +264,8 @@ internal sealed class UpdateClient(HttpClient http, Func<CancellationToken, Task
             if (output.Length + read > limit) throw new InvalidDataException("Los datos de actualización son demasiado grandes.");
             output.Write(buffer, 0, read);
         }
-        return output.ToArray();
+        var bytes = output.ToArray();
+        return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? bytes[3..] : bytes;
     }
 
     private static Version ValidateManifest(UpdateManifest manifest)

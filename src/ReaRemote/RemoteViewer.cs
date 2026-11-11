@@ -69,14 +69,24 @@ internal sealed class RemoteViewer : IAsyncDisposable
         => ConnectAsync(host, port, code, null);
 
     public async Task<HelloResponse> ConnectAsync(string host, int port, string code, ConnectionCredentials? credentials)
+        => await ConnectDirectAsync(host, port, code, null, credentials, CancellationToken.None).ConfigureAwait(false);
+
+    public Task<HelloResponse> ConnectDiscoveredAsync(LocalDeviceEndpoint endpoint, string code, ConnectionCredentials? credentials, CancellationToken cancellationToken)
+    {
+        if (endpoint.Code != code) throw new InvalidDataException("El código descubierto no coincide con el solicitado.");
+        return ConnectDirectAsync(endpoint.Address.ToString(), endpoint.Port, code, endpoint.Fingerprint, credentials, cancellationToken);
+    }
+
+    private async Task<HelloResponse> ConnectDirectAsync(string host, int port, string code, string? fingerprint, ConnectionCredentials? credentials, CancellationToken cancellationToken)
     {
         EnsureDisconnected();
         var client = new TcpClient { NoDelay = true };
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(35));
         try
         {
-            await client.ConnectAsync(host, port, timeout.Token);
-            return await ConnectTransportAsync(client.GetStream(), client, code, null, credentials, timeout.Token);
+            await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
+            return await ConnectTransportAsync(client.GetStream(), client, code, fingerprint, credentials, timeout.Token).ConfigureAwait(false);
         }
         catch
         {
@@ -199,13 +209,11 @@ internal sealed class RemoteViewer : IAsyncDisposable
 
     private async Task<HelloResponse> ConnectTransportAsync(Stream transport, IDisposable owner, string code, string? relayFingerprint, ConnectionCredentials? credentials, CancellationToken timeoutToken)
     {
-        var trustedFingerprint = relayFingerprint is null
-            ? TrustedDeviceStore.GetFingerprint(code)
-            : SessionIdentity.NormalizeFingerprint(relayFingerprint);
-        if (relayFingerprint is not null)
-        {
-            TrustedDeviceStore.VerifyOrTrust(code, trustedFingerprint!);
-        }
+        var knownFingerprint = TrustedDeviceStore.GetFingerprint(code);
+        var announcedFingerprint = relayFingerprint is null ? null : SessionIdentity.NormalizeFingerprint(relayFingerprint);
+        if (knownFingerprint is not null && announcedFingerprint is not null && knownFingerprint != announcedFingerprint)
+            throw new AuthenticationException("La identidad anunciada no coincide con la guardada para este equipo.");
+        var trustedFingerprint = knownFingerprint ?? announcedFingerprint;
         string? observedFingerprint = null;
 
         var stream = new SslStream(transport, leaveInnerStreamOpen: false, (_, certificate, _, _) =>
@@ -232,10 +240,6 @@ internal sealed class RemoteViewer : IAsyncDisposable
             {
                 throw new AuthenticationException("No se pudo leer la identidad TLS del equipo remoto.");
             }
-            if (trustedFingerprint is null && TrustedDeviceStore.VerifyOrTrust(code, observedFingerprint))
-            {
-                StatusChanged?.Invoke($"Primera conexión: identidad segura guardada para el equipo {code}.");
-            }
             StatusChanged?.Invoke("TLS extremo a extremo establecido.");
 
             await RemoteProtocol.WriteJsonAsync(stream, MessageType.Hello,
@@ -261,6 +265,8 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 return response;
             }
 
+            if (TrustedDeviceStore.VerifyOrTrust(code, observedFingerprint))
+                StatusChanged?.Invoke($"Primera conexión: identidad segura guardada para el equipo {code}.");
             _stream = stream;
             _transportOwner = owner;
             _sessionCancellation = new CancellationTokenSource();
