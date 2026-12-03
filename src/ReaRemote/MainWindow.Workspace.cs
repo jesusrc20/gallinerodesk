@@ -73,6 +73,8 @@ public partial class MainWindow
         RefreshWorkspace();
         ShowConnectionStatus("Buscando el equipo y verificando la autorización…");
         await child.ConnectByCodeAsync(code);
+        if (!child._viewer.IsConnected && child._identityConflict is { } conflict && child.RecoverHostIdentity(conflict))
+            await child.ConnectByCodeAsync(code);
         if (!child._viewer.IsConnected)
         {
             ShowConnectionStatus(child.QuickConnectionStatusTextBlock.Text);

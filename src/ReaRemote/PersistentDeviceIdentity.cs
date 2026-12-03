@@ -100,80 +100,9 @@ internal static partial class PersistentDeviceIdentity
 
 internal static class TrustedDeviceStore
 {
-    private static readonly object Gate = new();
-    private static readonly string StoragePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "GallineroDesk",
-        "trusted-devices.json");
-
-    private static readonly string LegacyStoragePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "REA Remote",
-        "trusted-devices.json");
-
-    public static string? GetFingerprint(string code)
-    {
-        lock (Gate)
-        {
-            return Load().TryGetValue(code, out var entry) ? entry.Fingerprint : null;
-        }
-    }
-
-    public static bool VerifyOrTrust(string code, string fingerprint)
-    {
-        fingerprint = SessionIdentity.NormalizeFingerprint(fingerprint);
-        if (fingerprint.Length != 64)
-        {
-            throw new InvalidDataException("El servidor no proporcionó una huella TLS válida.");
-        }
-
-        lock (Gate)
-        {
-            var devices = Load();
-            if (devices.TryGetValue(code, out var existing))
-            {
-                if (!string.Equals(existing.Fingerprint, fingerprint, StringComparison.Ordinal))
-                {
-                    throw new AuthenticationException("La identidad TLS de este código cambió. Se bloqueó la conexión para evitar una posible suplantación.");
-                }
-                devices[code] = existing with { LastSeenAt = DateTimeOffset.UtcNow };
-                Save(devices);
-                return false;
-            }
-
-            devices[code] = new TrustedDevice(fingerprint, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-            Save(devices);
-            return true;
-        }
-    }
-
-    private static Dictionary<string, TrustedDevice> Load()
-    {
-        var sourcePath = File.Exists(StoragePath)
-            ? StoragePath
-            : File.Exists(LegacyStoragePath) ? LegacyStoragePath : null;
-
-        if (sourcePath is null)
-        {
-            return new Dictionary<string, TrustedDevice>(StringComparer.Ordinal);
-        }
-
-        var devices = JsonSerializer.Deserialize<Dictionary<string, TrustedDevice>>(File.ReadAllText(sourcePath))
-            ?? new Dictionary<string, TrustedDevice>(StringComparer.Ordinal);
-        if (!string.Equals(sourcePath, StoragePath, StringComparison.OrdinalIgnoreCase))
-        {
-            Save(devices);
-        }
-        return devices;
-    }
-
-    private static void Save(Dictionary<string, TrustedDevice> devices)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(StoragePath)!);
-        var temporaryPath = StoragePath + ".tmp";
-        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(devices, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporaryPath, StoragePath, overwrite: true);
-    }
-
-    private sealed record TrustedDevice(string Fingerprint, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt);
+    internal static HostTrustStore Default { get; } = new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GallineroDesk", "trusted-devices.json"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REA Remote", "trusted-devices.json"));
+    public static string? GetFingerprint(string code) => Default.GetFingerprint(code);
+    public static bool VerifyOrTrust(string code, string fingerprint) => Default.VerifyOrTrust(code, fingerprint);
 }

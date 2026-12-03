@@ -25,6 +25,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, string> _downloadDestinations = new();
     private readonly SemaphoreSlim _closingGate = new(1, 1);
     private int _connecting;
+    public HostTrustStore HostTrust { get; init; } = TrustedDeviceStore.Default;
     public string DisplayName { get; set; } = Environment.MachineName;
     public string? PeerId { get; private set; }
     public string? HostName { get; private set; }
@@ -282,10 +283,9 @@ internal sealed class RemoteViewer : IAsyncDisposable
     private async Task<HelloResponse> ConnectTransportAsync(Stream transport, IDisposable owner, string code, string? relayFingerprint, ConnectionCredentials? credentials, CancellationToken timeoutToken)
     {
         using var controllerCertificate = ControllerIdentity.CreateCertificate();
-        var knownFingerprint = TrustedDeviceStore.GetFingerprint(code);
+        var knownFingerprint = HostTrust.GetFingerprint(code);
         var announcedFingerprint = relayFingerprint is null ? null : SessionIdentity.NormalizeFingerprint(relayFingerprint);
-        if (knownFingerprint is not null && announcedFingerprint is not null && knownFingerprint != announcedFingerprint)
-            throw new AuthenticationException("La identidad anunciada no coincide con la guardada para este equipo.");
+        if (announcedFingerprint is not null && !UpdateClient.IsHash(announcedFingerprint)) throw new AuthenticationException("El anuncio del equipo no contiene una identidad TLS válida.");
         var trustedFingerprint = knownFingerprint ?? announcedFingerprint;
         string? observedFingerprint = null;
 
@@ -315,6 +315,8 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 throw new AuthenticationException("No se pudo leer la identidad TLS del equipo remoto.");
             }
             StatusChanged?.Invoke("TLS extremo a extremo establecido.");
+            if (knownFingerprint is not null && announcedFingerprint is not null && knownFingerprint != announcedFingerprint)
+                StatusChanged?.Invoke("La identidad TLS guardada se verificó correctamente. Se descartó un anuncio de red desactualizado.");
             var videoSettings = await NativeVideoRuntime.EnsureAsync(timeoutToken).ConfigureAwait(false) is not null ? PreferredVideoSettings : new VideoSettings(VideoCodec.Jpeg);
 
             await RemoteProtocol.WriteJsonAsync(stream, MessageType.Hello,
@@ -340,7 +342,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 return response;
             }
 
-            if (TrustedDeviceStore.VerifyOrTrust(code, observedFingerprint))
+            if (HostTrust.VerifyOrTrust(code, observedFingerprint))
                 StatusChanged?.Invoke($"Primera conexión: identidad segura guardada para el equipo {code}.");
             _stream = stream;
             _transportOwner = owner;
@@ -370,10 +372,12 @@ internal sealed class RemoteViewer : IAsyncDisposable
             ConnectionStateChanged?.Invoke(true, response.Message);
             return response;
         }
-        catch
+        catch (Exception error)
         {
             stream.Dispose();
             if (ReferenceEquals(_stream, stream)) await CloseTransportAsync(stream).ConfigureAwait(false);
+            if (error is AuthenticationException && knownFingerprint is not null && observedFingerprint is not null && knownFingerprint != observedFingerprint)
+                throw new HostIdentityChangedException(code, knownFingerprint, observedFingerprint, error);
             throw;
         }
     }

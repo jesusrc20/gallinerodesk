@@ -57,6 +57,14 @@ https://github.com/jesusrc20/gallinerodesk-updates/releases/latest
 
 RED Y SOLUCIÓN DE PROBLEMAS
 
+Si avisa de una identidad distinta, actualiza ambos equipos a 0.12.2 o
+posterior. Si el certificado real sigue siendo distinto del recordado,
+en la PC de destino abre Inicio > Detalles de identidad > Copiar
+identificación. Pega ese texto en la ventana de verificación de la PC
+que intenta conectar y pulsa Actualizar identidad y reintentar.
+Se corrige solo ese equipo, sin borrar contraseñas ni favoritos.
+No borres todas las identidades ni copies archivos de configuración.
+
 Las PCs deben compartir subred y poder comunicarse. Redes de invitados,
 aislamiento Wi-Fi o VLAN pueden impedir la búsqueda. Si Windows solicita
 acceso de red, permite GallineroDesk en la red privada de confianza.

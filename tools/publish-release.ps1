@@ -15,7 +15,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'La version estable debe tener
 $commit = (& git -C $projectRoot rev-parse HEAD).Trim()
 if (& git -C $projectRoot status --porcelain) { throw 'Guarda y sube los cambios antes de publicar.' }
 $remoteHead = & git -C $projectRoot ls-remote origin refs/heads/main
-if ($LASTEXITCODE -ne 0 -or $remoteHead -notmatch "^$commit\s") { throw 'El commit local debe coincidir con main privado.' }
+if ($LASTEXITCODE -ne 0 -or $remoteHead -notmatch "^$commit\s") { throw 'El commit local debe coincidir con main del repositorio fuente.' }
 
 if (-not $SkipBuild) {
     $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet10\dotnet.exe'
@@ -26,7 +26,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'Fallo la compilacion.' }
     & $dotnet run --project (Join-Path $projectRoot 'tools\ReaRemote.Smoke\ReaRemote.Smoke.csproj') -c Release --no-build -- --install-video
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el motor oficial para sus pruebas.' }
-    foreach ($suite in @('--local-code','--updates','--demo','--collaboration','--native-video')) {
+    foreach ($suite in @('--local-code','--identity-trust','--updates','--demo','--collaboration','--native-video')) {
         & $dotnet run --project (Join-Path $projectRoot 'tools\ReaRemote.Smoke\ReaRemote.Smoke.csproj') -c Release --no-build -- $suite
         if ($LASTEXITCODE -ne 0) { throw "Fallo la prueba $suite." }
     }

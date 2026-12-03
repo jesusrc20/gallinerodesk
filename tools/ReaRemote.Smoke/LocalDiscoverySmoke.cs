@@ -20,8 +20,8 @@ internal static class LocalDiscoverySmoke
         var knownBefore = TrustedDeviceStore.GetFingerprint(host.SessionCode);
         try
         {
-            await viewer.ConnectDiscoveredAsync(found! with { Fingerprint = new string('0', 64) }, host.SessionCode, null, CancellationToken.None);
-            throw new InvalidOperationException("Aceptó una identidad distinta a la del anuncio.");
+            var staleAnnouncement = await viewer.ConnectDiscoveredAsync(found! with { Fingerprint = new string('0', 64) }, host.SessionCode, null, CancellationToken.None);
+            Require(knownBefore == host.Fingerprint && !staleAnnouncement.Accepted, "Aceptó una identidad desconocida sin comprobar el anuncio, o conectó sin consentimiento.");
         }
         catch (Exception exception) when (exception is System.Security.Authentication.AuthenticationException or IOException) { }
         Require(TrustedDeviceStore.GetFingerprint(host.SessionCode) == knownBefore, "Guardó una identidad no verificada.");

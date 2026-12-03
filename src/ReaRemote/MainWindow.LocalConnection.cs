@@ -95,6 +95,7 @@ public partial class MainWindow
         if (code == PersistentDeviceIdentity.Code) { ShowConnectionStatus("Ese es tu código. Escribe el código de la otra computadora."); return; }
         if (!_sessionWindow && !Environment.GetCommandLineArgs().Contains("--local-verify")) { await OpenSessionWindowAsync(code); return; }
         _connectingByCode = true;
+        _identityConflict = null;
         SetViewerConnectButtons(false);
         try
         {
@@ -124,6 +125,11 @@ public partial class MainWindow
             ShowConnectionStatus("Conectado al equipo " + code + ".");
         }
         catch (OperationCanceledException) when (_localConnectionCancellation.IsCancellationRequested) { }
+        catch (HostIdentityChangedException conflict)
+        {
+            _identityConflict = conflict;
+            ShowConnectionStatus(conflict.Message);
+        }
         catch (Exception exception) { ShowConnectionStatus("No se pudo conectar: " + exception.Message); }
         finally
         {

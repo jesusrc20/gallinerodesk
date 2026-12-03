@@ -4,6 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--identity-trust", StringComparer.OrdinalIgnoreCase))
+{
+    await IdentityTrustSmoke.RunAsync(); return;
+}
+
 if (args.Contains("--install-video", StringComparer.OrdinalIgnoreCase))
 {
     await NativeVideoRuntime.InstallAsync(); Console.WriteLine("OK VIDEO RUNTIME: descarga oficial e integridad verificadas."); return;

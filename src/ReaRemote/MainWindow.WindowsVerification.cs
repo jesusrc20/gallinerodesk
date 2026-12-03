@@ -8,6 +8,27 @@ public partial class MainWindow
 {
     private async Task VerifyWindowsExperienceAsync(string directory)
     {
+        var identityTestPath = Path.Combine(directory, "verification-trust.json");
+        var identityTestStore = new HostTrustStore(identityTestPath); var previousFingerprint = new string('0', 64); var newFingerprint = new string('A', 64);
+        identityTestStore.VerifyOrTrust("123456789", previousFingerprint);
+        var recovery = new IdentityRecoveryWindow(new("123456789", previousFingerprint, newFingerprint), identityTestStore) { Owner = this };
+        Exception? recoveryError = null;
+        recovery.Loaded += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                var confirm = (System.Windows.Controls.Button)recovery.FindName("ConfirmButton"); var proof = (System.Windows.Controls.TextBox)recovery.FindName("ProofText");
+                RequireDemo(!confirm.IsEnabled, "La recuperación no exige verificar la identificación.");
+                proof.Text = HostIdentityProof.Create("987654321", newFingerprint); RequireDemo(!confirm.IsEnabled, "La recuperación permite usar la identificación de otro código.");
+                proof.Text = HostIdentityProof.Create("123456789", newFingerprint); RequireDemo(confirm.IsEnabled, "La identificación correcta no habilitó la recuperación.");
+                SaveVerificationWindow(recovery, Path.Combine(directory, "GallineroDesk-IdentityRecovery.png"));
+                confirm.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            }
+            catch (Exception error) { recoveryError = error; recovery.Close(); }
+        });
+        var identityRecovered = recovery.ShowDialog() == true;
+        if (recoveryError is not null) throw recoveryError;
+        RequireDemo(identityRecovered && identityTestStore.GetFingerprint("123456789") == newFingerprint, "La ventana no actualizó la identidad verificada.");
         var requestWindow = CreateConnectionWindow(new("127.0.0.1", "Marcos", SessionPermissions.All, Code: "123456789", Fingerprint: new string('A', 64), PeerId: "verification"));
         requestWindow.Show(); await Task.Delay(100); SaveVerificationWindow(requestWindow, Path.Combine(directory, "GallineroDesk-ConnectionRequest.png"));
         RequireDemo(!((System.Windows.Controls.Button)requestWindow.FindName("SendFileButton")).IsEnabled && !((System.Windows.Controls.Button)requestWindow.FindName("SendChatButton")).IsEnabled, "La solicitud permitió archivos/chat antes de aceptar.");

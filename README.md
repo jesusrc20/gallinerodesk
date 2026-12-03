@@ -40,6 +40,8 @@ El descubrimiento utiliza UDP 49151; la sesión TCP prefiere 49152 y elige otro 
 
 La identidad del anfitrión reside en `%PROGRAMDATA%\GallineroDesk\device-identity.json`; preferencias, contactos e identidad del controlador están en `%LOCALAPPDATA%\GallineroDesk`. No copies identidades entre PCs. Las contraseñas recordadas y la clave del controlador se protegen con DPAPI del usuario actual. La confianza del anfitrión se guarda tras una autorización válida; un cambio de huella bloquea el acceso. El emparejamiento de controladores no sustituye contraseña o consentimiento.
 
+Desde 0.12.2 se comprueba el certificado real contra la identidad recordada antes de decidir si hubo un cambio. Un anuncio UDP antiguo no invalida un certificado que sí coincide. Si el certificado real cambió, el cliente ofrece verificación por equipo: en la PC de destino abre Inicio → Detalles de identidad → Copiar identificación; pega ese texto en el cliente para actualizar solo ese registro y reintentar. No se envía la contraseña antes de verificar TLS ni se aceptan cambios automáticamente. Esta comprobación excepcional no añade 2FA al acceso habitual. No borres `trusted-devices.json` completo ni reinstales para intentar resolver un registro antiguo.
+
 Las instalaciones comprueban el canal público al abrir y cada seis horas. Verifican SHA-256 y versión del EXE, aplazan el reemplazo mientras hay sesiones/solicitudes/grabación/reconexión, conservan respaldo y reinician el programa. Los clientes no utilizan tokens ni una sesión de GitHub. Ajustes y seguridad permite comprobar o desactivar las actualizaciones. El repositorio fuente es público por indicación del propietario. El canal separado gallinerodesk-updates distribuye documentación y paquetes compilados.
 
 ## Desarrollo y publicación
@@ -49,6 +51,7 @@ WPF en .NET 10 LTS, NAudio 2.4.0; nombre técnico `ReaRemote` por compatibilidad
 ```powershell
 dotnet build .\ReaRemote.sln -c Release
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --local-code
+dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --identity-trust
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --updates
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --collaboration
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --install-video
