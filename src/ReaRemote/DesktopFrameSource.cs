@@ -48,31 +48,35 @@ internal static class DesktopFrameSource
 
     public static byte[] CaptureJpeg(Rectangle bounds, int quality, int maximumWidth = 1920, int maximumHeight = 1080)
     {
-        using var fullSize = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
-        using (var graphics = Graphics.FromImage(fullSize))
-        {
-            graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
-        }
+        using var capture = new ReusableCapture(bounds, maximumWidth, maximumHeight);
+        return capture.Capture(quality);
+    }
 
-        var scale = Math.Min(1d, Math.Min(maximumWidth / (double)bounds.Width, maximumHeight / (double)bounds.Height));
-        var outputWidth = Math.Max(1, (int)Math.Round(bounds.Width * scale));
-        var outputHeight = Math.Max(1, (int)Math.Round(bounds.Height * scale));
-        using var scaled = new Bitmap(outputWidth, outputHeight, PixelFormat.Format24bppRgb);
-        using (var graphics = Graphics.FromImage(scaled))
+    internal sealed class ReusableCapture : IDisposable
+    {
+        private readonly Rectangle _bounds;
+        private readonly Bitmap _full, _scaled;
+        private readonly Graphics _screen, _resize;
+        private readonly MemoryStream _output = new(128 * 1024);
+        public ReusableCapture(Rectangle bounds, int maximumWidth, int maximumHeight)
         {
-            graphics.CompositingMode = CompositingMode.SourceCopy;
-            graphics.CompositingQuality = CompositingQuality.HighSpeed;
-            graphics.InterpolationMode = InterpolationMode.Bilinear;
-            graphics.SmoothingMode = SmoothingMode.HighSpeed;
-            graphics.PixelOffsetMode = PixelOffsetMode.HighSpeed;
-            graphics.DrawImage(fullSize, 0, 0, outputWidth, outputHeight);
+            _bounds = bounds;
+            var scale = Math.Min(1d, Math.Min(maximumWidth / (double)Math.Max(1, bounds.Width), maximumHeight / (double)Math.Max(1, bounds.Height)));
+            _full = new Bitmap(Math.Max(1, bounds.Width), Math.Max(1, bounds.Height), PixelFormat.Format24bppRgb);
+            _scaled = new Bitmap(Math.Max(1, (int)Math.Round(bounds.Width * scale)), Math.Max(1, (int)Math.Round(bounds.Height * scale)), PixelFormat.Format24bppRgb);
+            _screen = Graphics.FromImage(_full); _resize = Graphics.FromImage(_scaled);
+            _resize.CompositingMode = CompositingMode.SourceCopy; _resize.CompositingQuality = CompositingQuality.HighSpeed;
+            _resize.InterpolationMode = InterpolationMode.Bilinear; _resize.SmoothingMode = SmoothingMode.HighSpeed; _resize.PixelOffsetMode = PixelOffsetMode.HighSpeed;
         }
-
-        using var output = new MemoryStream();
-        using var parameters = new EncoderParameters(1);
-        parameters.Param[0] = new EncoderParameter(Encoder.Quality, (long)Math.Clamp(quality, 25, 90));
-        scaled.Save(output, JpegCodec, parameters);
-        return output.ToArray();
+        public byte[] Capture(int quality)
+        {
+            _screen.CopyFromScreen(_bounds.Left, _bounds.Top, 0, 0, _bounds.Size, CopyPixelOperation.SourceCopy);
+            _resize.DrawImage(_full, 0, 0, _scaled.Width, _scaled.Height);
+            _output.SetLength(0);
+            using var parameters = new EncoderParameters(1); parameters.Param[0] = new EncoderParameter(Encoder.Quality, (long)Math.Clamp(quality, 25, 90));
+            _scaled.Save(_output, JpegCodec, parameters); return _output.ToArray();
+        }
+        public void Dispose() { _screen.Dispose(); _resize.Dispose(); _full.Dispose(); _scaled.Dispose(); _output.Dispose(); }
     }
 
     [DllImport("user32.dll")]

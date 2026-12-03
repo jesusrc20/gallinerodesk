@@ -4,6 +4,33 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--install-video", StringComparer.OrdinalIgnoreCase))
+{
+    await NativeVideoRuntime.InstallAsync(); Console.WriteLine("OK VIDEO RUNTIME: descarga oficial e integridad verificadas."); return;
+}
+
+if (args.FirstOrDefault() == "--av1-framer")
+{
+    var framer = new Av1ObuFramer();
+    using var input = File.OpenRead(args[1]); using var output = File.Create(args[2]);
+    var buffer = new byte[4096]; int read, units = 0;
+    while ((read = input.Read(buffer)) > 0) foreach (var bytes in framer.AppendTemporalUnits(buffer.AsSpan(0, read))) { output.Write(bytes); units++; }
+    Console.WriteLine($"OBU units={units}, bytes={output.Length}");
+    return;
+}
+
+if (args.Contains("--native-video", StringComparer.OrdinalIgnoreCase))
+{
+    await NativeVideoSmoke.RunAsync(args.Contains("--av1-only"));
+    return;
+}
+
+if (args.Contains("--collaboration", StringComparer.OrdinalIgnoreCase))
+{
+    await CollaborationSmoke.RunAsync();
+    return;
+}
+
 if (args.Contains("--local-code", StringComparer.OrdinalIgnoreCase))
 {
     await LocalDiscoverySmoke.RunAsync();

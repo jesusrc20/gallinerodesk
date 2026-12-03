@@ -6,7 +6,7 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="GallineroDeskIcon" SourceFile="$(var.ProgramIcon)" />
     <Property Id="ARPPRODUCTICON" Value="GallineroDeskIcon" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/jesusrc20/gallinerodesk/releases" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/jesusrc20/gallinerodesk-updates/releases" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsPerUser" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="GallineroDesk">

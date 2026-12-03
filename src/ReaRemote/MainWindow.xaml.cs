@@ -38,8 +38,11 @@ public partial class MainWindow : Window
     private bool _previousTopmost;
     private bool _startingDemo;
 
-    public MainWindow()
+    private readonly bool _sessionWindow;
+    public MainWindow() : this(false) { }
+    internal MainWindow(bool sessionWindow)
     {
+        _sessionWindow = sessionWindow;
         InitializeComponent();
         VersionTextBlock.Text = $"v{UpdateService.DisplayVersion}";
         DemoPromotionCard.Visibility = DemoBuildInfo.AutoStart ? Visibility.Visible : Visibility.Collapsed;
@@ -68,6 +71,7 @@ public partial class MainWindow : Window
         DemoNetworkComboBox.SelectedIndex = 0;
         SessionCodeTextBox.Text = PersistentDeviceIdentity.Code;
         _settings = SettingsStore.Load();
+        InitializeDesktopExperience();
         if (UpdateService.IsLegacyPrivateSource(_settings.UpdateManifestUrl)) _settings.UpdateManifestUrl = string.Empty;
         ApplyStoredSettings();
         RefreshDeviceBook();
@@ -202,7 +206,11 @@ public partial class MainWindow : Window
         var host = new RemoteHost(bindAddress)
         {
             ConsentRequested = RequestConsentAsync,
+            DesktopCommandRequested = HandleDesktopCommandAsync,
             FileOffered = PromptForIncomingFileAsync,
+            DisplayName = _settings.DisplayName,
+            MaximumParticipants = _settings.MaximumParticipants,
+            LockOnLastDisconnect = _settings.LockOnLastDisconnect,
             EnableAudio = ShareAudioCheckBox.IsChecked == true,
             DefaultPermissions = ReadPermissionSettings()
         };
@@ -210,11 +218,15 @@ public partial class MainWindow : Window
         host.SessionActivityChanged += Host_SessionActivityChanged;
         host.ClipboardTextReceived += text => Dispatcher.BeginInvoke(() => ApplyRemoteClipboard(text));
         host.ChatReceived += message => Dispatcher.BeginInvoke(() => AppendChat(message));
+        host.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => UpdateParticipants(message));
+        host.CursorMoved += message => Dispatcher.BeginInvoke(() => ShowHostCursor(message));
         host.AuditEvent += entry => Dispatcher.BeginInvoke(() =>
         {
             ConnectionHistoryStore.Append(entry);
             RefreshHistory();
         });
+        host.TransferProgressChanged += progress => Dispatcher.BeginInvoke(() => UpdateTransferProgress(progress));
+        host.FileSaved += path => Dispatcher.BeginInvoke(() => NotifyFileSaved(path));
         return host;
     }
 
@@ -269,22 +281,7 @@ public partial class MainWindow : Window
         SetHostBanner(false, "Sesión detenida", "Nadie puede conectarse mientras no la inicies.");
     }
 
-    private Task<bool> RequestConsentAsync(ConnectionRequest request)
-    {
-        return Dispatcher.InvokeAsync(() =>
-        {
-            Activate();
-            var permissions = request.RequestedPermissions?.Intersect(ReadPermissionSettings()) ?? ReadPermissionSettings();
-            var result = System.Windows.MessageBox.Show(
-                this,
-                $"El equipo {request.ClientName} solicita una sesión remota.\n\nOrigen: {request.RemoteEndpoint}\nPermisos: {permissions.ToDisplayText()}\n\nAcepta solo si reconoces a la persona que te está ayudando.",
-                "Solicitud de control remoto",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
-            return result == MessageBoxResult.Yes;
-        }).Task;
-    }
+    private Task<bool> RequestConsentAsync(ConnectionRequest request) => ShowConsentToastAsync(request);
 
     private void Host_StatusChanged(string message)
     {
@@ -376,6 +373,7 @@ public partial class MainWindow : Window
 
     private void ApplyConnectedViewer(HelloResponse response, string route)
     {
+        ConnectionSetupPanel.Visibility = Visibility.Collapsed;
         var permissions = response.GrantedPermissions ?? new SessionPermissions();
         DisconnectButton.IsEnabled = true;
         ViewerSendFileButton.IsEnabled = permissions.Files;
@@ -411,7 +409,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                _recording?.AddFrame(jpegBytes);
+                if (_recording is not null && Environment.TickCount64 - _lastRecordingFrame >= 100) { _lastRecordingFrame = Environment.TickCount64; _recording.AddFrame(jpegBytes); }
             }
             catch (Exception exception)
             {
@@ -433,9 +431,12 @@ public partial class MainWindow : Window
                 image.CacheOption = BitmapCacheOption.OnLoad;
                 image.StreamSource = memory;
                 image.EndInit();
+                _viewer.FrameDecoded();
                 image.Freeze();
                 RemoteImage.Source = image;
                 FullscreenRemoteImage.Source = image;
+                FramePresented?.Invoke(image);
+                Interlocked.Exchange(ref _videoDirty, 1);
                 RemotePlaceholder.Visibility = Visibility.Collapsed;
             }
             catch (Exception exception)
@@ -596,6 +597,7 @@ public partial class MainWindow : Window
 
     private Task<FileReceiveChoice> PromptForIncomingFileAsync(FileOffer offer)
     {
+        if (_settings.AutomaticFileReception) return Task.FromResult(RemoteFiles.Receive(offer, _settings.ReceiveDirectory));
         return Dispatcher.InvokeAsync(() =>
         {
             Activate();
@@ -765,6 +767,7 @@ public partial class MainWindow : Window
 
     private void ApplyPerformanceTelemetry(PerformanceTelemetryMessage telemetry)
     {
+        if (!_viewer.IsDemo) return;
         var summary = $"{(_viewer.IsDemo ? "DEMO · cifras simuladas · " : string.Empty)}{GetPerformanceModeName(telemetry.Mode)} · {telemetry.TargetFramesPerSecond} FPS · {telemetry.RoundTripMilliseconds:0} ms · {telemetry.MaximumWidth}×{telemetry.MaximumHeight}";
         PerformanceStatusTextBlock.Text = summary;
         FullscreenPerformanceTextBlock.Text = summary;
@@ -813,6 +816,7 @@ public partial class MainWindow : Window
         _previousResizeMode = ResizeMode;
         _previousTopmost = Topmost;
         _isFullscreen = true;
+        ShellRoot.RowDefinitions[0].Height = new GridLength(0);
         FullscreenRemoteImage.Source = RemoteImage.Source;
         FullscreenOverlay.Visibility = Visibility.Visible;
         WindowState = WindowState.Normal;
@@ -839,6 +843,7 @@ public partial class MainWindow : Window
         Topmost = _previousTopmost;
         WindowState = _previousWindowState;
         _isFullscreen = false;
+        ShellRoot.RowDefinitions[0].Height = new GridLength(44);
         if (_viewer.IsConnected)
         {
             RemoteSurface.Focus();
@@ -956,6 +961,7 @@ public partial class MainWindow : Window
 
     private void AppendChat(ChatMessage message)
     {
+        PublishFloatingChat(message);
         ChatListBox.Items.Add($"[{message.SentAt.ToLocalTime():HH:mm:ss}] {message.Sender}: {message.Text}");
         ChatListBox.ScrollIntoView(ChatListBox.Items[^1]);
     }
@@ -1218,6 +1224,7 @@ public partial class MainWindow : Window
     private async void RemoteSurface_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         await ReleasePressedKeysAsync();
+        try { await _viewer.ReleaseInputAsync(); } catch (Exception error) { StatusTextBlock.Text = error.Message; }
     }
 
     private (FrameworkElement Surface, System.Windows.Controls.Image Image) GetRemoteInputContext(object sender)
@@ -1291,6 +1298,7 @@ public partial class MainWindow : Window
         try
         {
             await _viewer.SendPointerAsync(command);
+            if (_workspaceOwner is not null) await _workspaceOwner.MirrorPointerAsync(this, command);
         }
         catch (Exception exception)
         {
@@ -1303,6 +1311,7 @@ public partial class MainWindow : Window
         try
         {
             await _viewer.SendKeyAsync(command);
+            if (_workspaceOwner is not null) await _workspaceOwner.MirrorKeyAsync(this, command);
         }
         catch (Exception exception)
         {
@@ -1363,6 +1372,7 @@ public partial class MainWindow : Window
             return;
         }
         _autoStartProcessed = true;
+        if (_sessionWindow) return;
         var localVerificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--local-verify");
         if (localVerificationIndex >= 0)
         {
@@ -1383,6 +1393,19 @@ public partial class MainWindow : Window
         if (_settings.AvailableOnOpen) await SetAvailabilityAsync(true, persist: false);
         else { AvailabilityTextBlock.Text = "Acceso pausado. Pulsa Reanudar acceso para estar disponible."; ToggleAvailabilityButton.Content = "Reanudar acceso"; }
         InitializeUpdates();
+        if (UpdateService.IsInstalled && !_settings.BackgroundStartupConfigured)
+        {
+            try
+            {
+                StartupManager.SetEnabled(true);
+                _settings.AutoStartWithWindows = true;
+                _settings.BackgroundStartupConfigured = true;
+                StartWithWindowsCheckBox.IsChecked = true;
+                SettingsStore.Save(_settings);
+            }
+            catch (Exception error) { StatusTextBlock.Text = "No se pudo activar el inicio en segundo plano: " + error.Message; }
+        }
+        if (Environment.GetCommandLineArgs().Contains("--autostart")) Hide();
     }
 
     private void SavePermissionsButton_Click(object sender, RoutedEventArgs e)
@@ -1399,6 +1422,7 @@ public partial class MainWindow : Window
     private void RefreshDeviceBook()
     {
         DeviceBookListBox.ItemsSource = DeviceBookStore.Load();
+        RefreshSavedCards();
     }
 
     private void DeviceBookListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -1414,6 +1438,8 @@ public partial class MainWindow : Window
         DevicePortTextBox.Text = _selectedDevice.LocalPort.ToString();
         DeviceRelayTextBox.Text = _selectedDevice.RelayUrl;
         DeviceFavoriteCheckBox.IsChecked = _selectedDevice.Favorite;
+        DeviceGroupTextBox.Text = _selectedDevice.Group;
+        DeviceMacTextBox.Text = _selectedDevice.MacAddress;
     }
 
     private void SaveDeviceButton_Click(object sender, RoutedEventArgs e)
@@ -1430,6 +1456,8 @@ public partial class MainWindow : Window
         entry.LocalPort = port;
         entry.RelayUrl = DeviceRelayTextBox.Text.Trim();
         entry.Favorite = DeviceFavoriteCheckBox.IsChecked == true;
+        entry.Group = string.IsNullOrWhiteSpace(DeviceGroupTextBox.Text) ? "General" : DeviceGroupTextBox.Text.Trim();
+        entry.MacAddress = DeviceMacTextBox.Text.Trim();
         DeviceBookStore.Upsert(entry);
         _selectedDevice = entry;
         RefreshDeviceBook();
@@ -1532,18 +1560,19 @@ public partial class MainWindow : Window
 
     private void RefreshUnattendedStatus()
     {
-        UnattendedStatusTextBlock.Text = UnattendedAccessStore.IsEnabled ? "Activado · exige contraseña y código 2FA" : "Desactivado";
+        UnattendedStatusTextBlock.Text = UnattendedAccessStore.IsEnabled ? UnattendedAccessStore.RequiresTotp ? "Activado · contraseña y código 2FA" : "Activado · acceso con contraseña, sin confirmación" : "Desactivado";
     }
 
     private void EnableUnattendedButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var enrollment = UnattendedAccessStore.Enable(UnattendedPasswordBox.Password);
+            var requireTotp = RequireTotpCheckBox.IsChecked == true;
+            var enrollment = UnattendedAccessStore.Enable(UnattendedPasswordBox.Password, requireTotp);
             UnattendedPasswordBox.Clear();
-            UnattendedEnrollmentTextBox.Text = $"Secreto: {enrollment.Secret}\nURI: {enrollment.OtpAuthUri}";
+            UnattendedEnrollmentTextBox.Text = requireTotp ? $"Secreto: {enrollment.Secret}\nURI: {enrollment.OtpAuthUri}" : "Usa esta contraseña junto con el código del equipo. Los permisos definidos arriba siguen aplicándose.";
             RefreshUnattendedStatus();
-            StatusTextBlock.Text = "Acceso desatendido activado. Añade ahora el secreto a tu autenticador.";
+            StatusTextBlock.Text = requireTotp ? "Acceso activado. Añade el secreto a tu autenticador." : "Contraseña guardada. Ya puedes entrar sin pedir aceptación.";
         }
         catch (Exception exception)
         {
@@ -1689,12 +1718,15 @@ public partial class MainWindow : Window
             _localDiscovery?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _reconnectCancellation?.Cancel();
             _clipboardTimer.Stop();
-            _settings.RelayUrl = RelayUrlTextBox.Text.Trim();
-            _settings.LocalPort = TryReadPort(HostPortTextBox.Text, out var savedPort) ? savedPort : _settings.LocalPort;
-            _settings.ShareAudio = ShareAudioCheckBox.IsChecked == true;
-            _settings.DefaultPermissions = ReadPermissionSettings();
-            _settings.UpdateManifestUrl = UpdateManifestTextBox.Text.Trim();
-            SettingsStore.Save(_settings);
+            if (!_sessionWindow)
+            {
+                _settings.RelayUrl = RelayUrlTextBox.Text.Trim();
+                _settings.LocalPort = TryReadPort(HostPortTextBox.Text, out var savedPort) ? savedPort : _settings.LocalPort;
+                _settings.ShareAudio = ShareAudioCheckBox.IsChecked == true;
+                _settings.DefaultPermissions = ReadPermissionSettings();
+                _settings.UpdateManifestUrl = UpdateManifestTextBox.Text.Trim();
+                SettingsStore.Save(_settings);
+            }
             StopRecording();
             _viewer.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _host?.DisposeAsync().AsTask().GetAwaiter().GetResult();

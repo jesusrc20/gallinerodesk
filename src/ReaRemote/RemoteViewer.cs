@@ -21,6 +21,38 @@ internal sealed class RemoteViewer : IAsyncDisposable
     private RemoteAudioPlayer? _audioPlayer;
     private DemoSession? _demo;
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<SystemCommandResponse>> _pendingSystemCommands = new();
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource<DirectoryResponse>> _pendingDirectories = new();
+    private readonly ConcurrentDictionary<Guid, string> _downloadDestinations = new();
+    private readonly SemaphoreSlim _closingGate = new(1, 1);
+    private int _connecting;
+    public string DisplayName { get; set; } = Environment.MachineName;
+    public string? PeerId { get; private set; }
+    public string? HostName { get; private set; }
+    public int ProtocolVersion { get; private set; }
+    public string? MacAddress { get; private set; }
+    public VideoSettings? PreferredVideoSettings { get; set; }
+    public VideoHeader? ActiveVideo { get; private set; }
+    public event Action<DecodedVideoFrame>? VideoFrameReceived;
+    private NativeVideoDecoder? _videoDecoder;
+    private long _lastNativeAck;
+    private long _receivedBytes, _decodedFrames, _presentedFrames;
+    private long _lastMetricsTime = Environment.TickCount64, _lastMetricsBytes, _lastMetricsDecoded, _lastMetricsPresented;
+    private double _roundTrip;
+    public void FrameDecoded() => Interlocked.Increment(ref _decodedFrames);
+    public void FramePresented() => Interlocked.Increment(ref _presentedFrames);
+    public VideoStatistics ReadStatistics()
+    {
+        var now = Environment.TickCount64; var seconds = Math.Max(.001, (now - _lastMetricsTime) / 1000d);
+        var bytes = Interlocked.Read(ref _receivedBytes); var decoded = Interlocked.Read(ref _decodedFrames); var shown = Interlocked.Read(ref _presentedFrames);
+        var result = new VideoStatistics(Math.Max(0, bytes - _lastMetricsBytes) * 8 / seconds / 1_000_000, Math.Max(0, decoded - _lastMetricsDecoded) / seconds, Math.Max(0, shown - _lastMetricsPresented) / seconds, _roundTrip);
+        _lastMetricsTime = now; _lastMetricsBytes = bytes; _lastMetricsDecoded = decoded; _lastMetricsPresented = shown;
+        return result;
+    }
+    public event Action<TransferProgress>? TransferProgressChanged;
+    public event Action<string>? FileSaved;
+    public Task CancelTransferAsync(Guid id) => _fileTransfers?.CancelAsync(id) ?? Task.CompletedTask;
+    public event Action<ParticipantsMessage>? ParticipantsChanged;
+    public event Action<CursorPresenceMessage>? CursorMoved;
 
     public event Action<byte[]>? FrameReceived;
     public event Action<bool, string>? ConnectionStateChanged;
@@ -80,6 +112,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
     private async Task<HelloResponse> ConnectDirectAsync(string host, int port, string code, string? fingerprint, ConnectionCredentials? credentials, CancellationToken cancellationToken)
     {
         EnsureDisconnected();
+        if (Interlocked.CompareExchange(ref _connecting, 1, 0) != 0) throw new InvalidOperationException("Ya hay una conexión en curso.");
         var client = new TcpClient { NoDelay = true };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(35));
@@ -93,6 +126,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
             client.Dispose();
             throw;
         }
+        finally { Volatile.Write(ref _connecting, 0); }
     }
 
     public Task<HelloResponse> ConnectRelayAsync(Uri relayBaseUri, string code)
@@ -128,7 +162,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
         }
     }
 
-    public Task SendPointerAsync(PointerCommand command) => GrantedPermissions.ControlInput ? SendJsonAsync(MessageType.Pointer, command) : Task.CompletedTask;
+    public Task SendPointerAsync(PointerCommand command) => GrantedPermissions.ControlInput || (GrantedPermissions.ViewScreen && command.Action == PointerAction.Move) ? SendJsonAsync(MessageType.Pointer, command) : Task.CompletedTask;
     public Task SendKeyAsync(KeyCommand command) => GrantedPermissions.ControlInput ? SendJsonAsync(MessageType.Key, command) : Task.CompletedTask;
     public Task SendClipboardTextAsync(string text) => GrantedPermissions.Clipboard
         ? SendJsonAsync(MessageType.ClipboardText, new ClipboardTextMessage(LimitText(text, 1_000_000)))
@@ -150,7 +184,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
         {
             throw new InvalidOperationException("La sesión no tiene permiso para usar el chat.");
         }
-        var message = new ChatMessage(Environment.MachineName, LimitText(text, 4000), DateTimeOffset.UtcNow);
+        var message = new ChatMessage(DisplayName, LimitText(text, 4000), DateTimeOffset.UtcNow, PeerId);
         ChatReceived?.Invoke(message);
         return SendJsonAsync(MessageType.ChatText, message);
     }
@@ -205,10 +239,49 @@ internal sealed class RemoteViewer : IAsyncDisposable
         }
     }
 
+    public async Task<SystemCommandResponse> SendDesktopCommandAsync(DesktopAction action)
+    {
+        if (!GrantedPermissions.ControlInput || ProtocolVersion < 2) return new(Guid.Empty, false, "Se necesita permiso de control y GallineroDesk 0.12 en el anfitrión.");
+        var command = new DesktopCommandMessage(Guid.NewGuid(), action);
+        var completion = new TaskCompletionSource<SystemCommandResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingSystemCommands[command.CommandId] = completion;
+        try { await SendJsonAsync(MessageType.DesktopCommand, command); return await completion.Task.WaitAsync(TimeSpan.FromSeconds(15)); }
+        finally { _pendingSystemCommands.TryRemove(command.CommandId, out _); }
+    }
     public void SetMuted(bool muted) => _audioPlayer?.SetMuted(muted);
+    public Task ReleaseInputAsync() => IsConnected && ProtocolVersion >= 2 ? SendJsonAsync(MessageType.ReleaseInput, new { }) : Task.CompletedTask;
+    public Task SetVideoVisibleAsync(bool visible) => IsConnected ? SendJsonAsync(MessageType.VideoSubscription, new VideoSubscriptionMessage(visible)) : Task.CompletedTask;
+    public Task SetVideoSettingsAsync(VideoSettings settings)
+    { PreferredVideoSettings = settings.Validated(); return IsConnected ? SendJsonAsync(MessageType.VideoSettingsSelect, PreferredVideoSettings) : Task.CompletedTask; }
+    public async Task<DirectoryResponse> ListDirectoryAsync(string? path, CancellationToken cancellationToken = default)
+    {
+        if (!GrantedPermissions.Files) throw new InvalidOperationException("La sesión no tiene permiso de archivos.");
+        var request = new DirectoryRequest(Guid.NewGuid(), path);
+        var completion = new TaskCompletionSource<DirectoryResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingDirectories[request.RequestId] = completion;
+        try
+        {
+            await SendJsonAsync(MessageType.DirectoryRequest, request).ConfigureAwait(false);
+            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _pendingDirectories.TryRemove(request.RequestId, out _); }
+    }
+    public async Task RequestDownloadAsync(string path, string? localDirectory = null)
+    {
+        if (!GrantedPermissions.Files) throw new InvalidOperationException("La sesión no tiene permiso de archivos.");
+        if (_downloadDestinations.Count >= 64) throw new InvalidOperationException("Hay demasiadas descargas pendientes.");
+        var id = Guid.NewGuid();
+        if (localDirectory is not null) _downloadDestinations[id] = Path.GetFullPath(localDirectory);
+        try { await SendJsonAsync(MessageType.FileDownloadRequest, new FileDownloadRequest(id, path)); }
+        catch { _downloadDestinations.TryRemove(id, out _); throw; }
+    }
+    public Task UploadAsync(string path, string directory) => _fileTransfers is { } transfers && GrantedPermissions.Files
+        ? Directory.Exists(path) ? transfers.SendDirectoryAsync(path, directory) : transfers.SendFileAsync(path, directory)
+        : throw new InvalidOperationException("No hay una sesión autorizada para archivos.");
 
     private async Task<HelloResponse> ConnectTransportAsync(Stream transport, IDisposable owner, string code, string? relayFingerprint, ConnectionCredentials? credentials, CancellationToken timeoutToken)
     {
+        using var controllerCertificate = ControllerIdentity.CreateCertificate();
         var knownFingerprint = TrustedDeviceStore.GetFingerprint(code);
         var announcedFingerprint = relayFingerprint is null ? null : SessionIdentity.NormalizeFingerprint(relayFingerprint);
         if (knownFingerprint is not null && announcedFingerprint is not null && knownFingerprint != announcedFingerprint)
@@ -233,6 +306,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
             await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = "GallineroDesk Session",
+                ClientCertificates = new X509CertificateCollection { controllerCertificate },
                 EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck
             }, timeoutToken);
@@ -241,16 +315,17 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 throw new AuthenticationException("No se pudo leer la identidad TLS del equipo remoto.");
             }
             StatusChanged?.Invoke("TLS extremo a extremo establecido.");
+            var videoSettings = await NativeVideoRuntime.EnsureAsync(timeoutToken).ConfigureAwait(false) is not null ? PreferredVideoSettings : new VideoSettings(VideoCodec.Jpeg);
 
             await RemoteProtocol.WriteJsonAsync(stream, MessageType.Hello,
                 new HelloRequest(
                     code,
-                    Environment.MachineName,
+                    DisplayName,
                     credentials?.InvitationToken,
                     credentials?.UnattendedPassword,
                     credentials?.TotpCode,
                     credentials?.RequestedPermissions ?? SessionPermissions.All,
-                    PreferredPerformanceMode), timeoutToken);
+                    PreferredPerformanceMode, 2, videoSettings), timeoutToken);
             var responseMessage = await RemoteProtocol.ReadAsync(stream, timeoutToken);
             if (responseMessage is null || responseMessage.Type != MessageType.HelloResponse)
             {
@@ -273,13 +348,22 @@ internal sealed class RemoteViewer : IAsyncDisposable
             _writer = new SessionWriter(stream);
             _audioPlayer = new RemoteAudioPlayer();
             GrantedPermissions = response.GrantedPermissions ?? new SessionPermissions();
+            PeerId = response.PeerId;
+            HostName = response.HostName;
+            ProtocolVersion = response.ProtocolVersion;
+            MacAddress = response.MacAddress;
             _fileTransfers = new FileTransferManager(_writer, _sessionCancellation.Token)
             {
+                RequireReceipts = response.ProtocolVersion >= 2,
                 FileOffered = offer => GrantedPermissions.Files
-                    ? FileOffered?.Invoke(offer) ?? Task.FromResult(new FileReceiveChoice(false, null, "Transferencias deshabilitadas."))
+                    ? offer.DownloadRequestId is { } requestId && _downloadDestinations.TryRemove(requestId, out var target)
+                        ? Task.FromResult(RemoteFiles.Receive(offer with { DestinationDirectory = null }, target))
+                        : FileOffered?.Invoke(offer with { DestinationDirectory = null }) ?? Task.FromResult(new FileReceiveChoice(false, null, "Transferencias deshabilitadas."))
                     : Task.FromResult(new FileReceiveChoice(false, null, "La sesión no tiene permiso para transferir archivos."))
             };
             _fileTransfers.StatusChanged += message => StatusChanged?.Invoke(message);
+            _fileTransfers.ProgressChanged += progress => TransferProgressChanged?.Invoke(progress with { Peer = HostName ?? "Equipo remoto" });
+            _fileTransfers.FileSaved += path => FileSaved?.Invoke(path);
             RemoteWidth = response.VirtualWidth;
             RemoteHeight = response.VirtualHeight;
             _readerLoop = ReadMessagesAsync(stream, _sessionCancellation.Token);
@@ -289,13 +373,14 @@ internal sealed class RemoteViewer : IAsyncDisposable
         catch
         {
             stream.Dispose();
+            if (ReferenceEquals(_stream, stream)) await CloseTransportAsync(stream).ConfigureAwait(false);
             throw;
         }
     }
 
     private void EnsureDisconnected()
     {
-        if (IsConnected)
+        if (IsConnected || _readerLoop is not null || Volatile.Read(ref _connecting) != 0)
         {
             throw new InvalidOperationException("Ya existe una conexión activa.");
         }
@@ -340,6 +425,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
             ConnectionStateChanged?.Invoke(false, "Demostración finalizada. Puedes volver a iniciarla cuando quieras.");
             return;
         }
+        var expectedStream = _stream;
         var writer = _writer;
         var cancellation = _sessionCancellation;
         var reader = _readerLoop;
@@ -371,7 +457,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
             {
             }
         }
-        await CloseTransportAsync();
+        await CloseTransportAsync(expectedStream);
     }
 
     private async Task ReadMessagesAsync(Stream stream, CancellationToken cancellationToken)
@@ -386,6 +472,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 {
                     break;
                 }
+                Interlocked.Add(ref _receivedBytes, message.Payload.Length + 5);
                 if (_fileTransfers is not null && await _fileTransfers.HandleMessageAsync(message))
                 {
                     continue;
@@ -393,6 +480,8 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 switch (message.Type)
                 {
                     case MessageType.Frame:
+                        if (Interlocked.Exchange(ref _videoDecoder, null) is { } oldDecoder) await oldDecoder.DisposeAsync().ConfigureAwait(false);
+                        ActiveVideo = null;
                         if (message.Payload.Length > sizeof(long) + 2 && !(message.Payload[0] == 0xFF && message.Payload[1] == 0xD8))
                         {
                             var sequence = BinaryPrimitives.ReadInt64BigEndian(message.Payload);
@@ -438,13 +527,54 @@ internal sealed class RemoteViewer : IAsyncDisposable
                         DisplayListReceived?.Invoke(RemoteProtocol.ReadJson<DisplayListMessage>(message));
                         break;
                     case MessageType.PerformanceTelemetry:
-                        PerformanceTelemetryReceived?.Invoke(RemoteProtocol.ReadJson<PerformanceTelemetryMessage>(message));
+                        var telemetry = RemoteProtocol.ReadJson<PerformanceTelemetryMessage>(message);
+                        _roundTrip = telemetry.RoundTripMilliseconds;
+                        PerformanceTelemetryReceived?.Invoke(telemetry);
                         break;
                     case MessageType.SystemCommandResponse:
                         var response = RemoteProtocol.ReadJson<SystemCommandResponse>(message);
                         if (_pendingSystemCommands.TryGetValue(response.CommandId, out var completion))
                         {
                             completion.TrySetResult(response);
+                        }
+                        break;
+                    case MessageType.Participants:
+                        ParticipantsChanged?.Invoke(RemoteProtocol.ReadJson<ParticipantsMessage>(message));
+                        break;
+                    case MessageType.CursorPresence:
+                        CursorMoved?.Invoke(RemoteProtocol.ReadJson<CursorPresenceMessage>(message));
+                        break;
+                    case MessageType.DirectoryResponse:
+                        var directory = RemoteProtocol.ReadJson<DirectoryResponse>(message);
+                        if (_pendingDirectories.TryGetValue(directory.RequestId, out var directoryResult)) directoryResult.TrySetResult(directory);
+                        break;
+                    case MessageType.FileRequestError:
+                        var error = RemoteProtocol.ReadJson<FileRequestError>(message);
+                        _downloadDestinations.TryRemove(error.RequestId, out _);
+                        StatusChanged?.Invoke("No se pudo descargar: " + error.Message);
+                        TransferProgressChanged?.Invoke(new(error.RequestId, error.Message, 0, 0, "Recibiendo", "Error", Peer: HostName ?? "Equipo remoto"));
+                        break;
+                    case MessageType.VideoStart:
+                        if (_videoDecoder is not null) await _videoDecoder.DisposeAsync().ConfigureAwait(false);
+                        ActiveVideo = RemoteProtocol.ReadJson<VideoHeader>(message);
+                        var executable = await NativeVideoRuntime.EnsureAsync(cancellationToken).ConfigureAwait(false) ?? throw new IOException("El motor de vídeo no está preparado.");
+                        _videoDecoder = new NativeVideoDecoder(executable, ActiveVideo, frame =>
+                        { FrameDecoded(); if (VideoFrameReceived is { } received) received(frame); else frame.Dispose(); });
+                        StatusChanged?.Invoke($"{ActiveVideo.Codec} · {ActiveVideo.Encoder} · {ActiveVideo.Width}×{ActiveVideo.Height} · objetivo {ActiveVideo.FramesPerSecond} FPS");
+                        break;
+                    case MessageType.VideoPacket:
+                        if (message.Payload.Length <= 8 || _videoDecoder is null) break;
+                        try
+                        {
+                            await _videoDecoder.WriteAsync(message.Payload.AsSpan(8).ToArray(), cancellationToken).ConfigureAwait(false);
+                            if (Environment.TickCount64 - _lastNativeAck > 500)
+                            { _lastNativeAck = Environment.TickCount64; await SendJsonAsync(MessageType.FrameAcknowledgement, new FrameAcknowledgement(BinaryPrimitives.ReadInt64BigEndian(message.Payload))).ConfigureAwait(false); }
+                        }
+                        catch (IOException)
+                        {
+                            await _videoDecoder.DisposeAsync().ConfigureAwait(false); _videoDecoder = null;
+                            await SetVideoSettingsAsync(new(VideoCodec.Jpeg)).ConfigureAwait(false);
+                            StatusChanged?.Invoke("El decodificador no está disponible. Se solicitó vídeo JPEG adaptativo.");
                         }
                         break;
                 }
@@ -460,15 +590,21 @@ internal sealed class RemoteViewer : IAsyncDisposable
         }
         finally
         {
-            await CloseTransportAsync();
+            await CloseTransportAsync((SslStream)stream);
             ConnectionStateChanged?.Invoke(false, closingMessage);
         }
     }
 
-    private async Task CloseTransportAsync()
+    private async Task CloseTransportAsync(SslStream? expected)
     {
+        await _closingGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+        if (!ReferenceEquals(expected, _stream)) return;
         var cancellation = Interlocked.Exchange(ref _sessionCancellation, null);
         cancellation?.Cancel();
+        if (Interlocked.Exchange(ref _videoDecoder, null) is { } decoder) await decoder.DisposeAsync().ConfigureAwait(false);
+        ActiveVideo = null;
         var transfers = Interlocked.Exchange(ref _fileTransfers, null);
         if (transfers is not null)
         {
@@ -484,11 +620,16 @@ internal sealed class RemoteViewer : IAsyncDisposable
             pending.TrySetCanceled();
         }
         _pendingSystemCommands.Clear();
+        foreach (var pending in _pendingDirectories.Values) pending.TrySetCanceled();
+        _pendingDirectories.Clear();
+        _downloadDestinations.Clear();
         _pendingSystemCommands.Clear();
         _readerLoop = null;
         RemoteWidth = 0;
         RemoteHeight = 0;
         GrantedPermissions = new(false, false, false, false, false, false, false);
+        }
+        finally { _closingGate.Release(); }
     }
 
     private static string LimitText(string? value, int maximumLength)

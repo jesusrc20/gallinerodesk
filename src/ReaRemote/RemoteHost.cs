@@ -1,638 +1,227 @@
-using System.IO;
+using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Security;
 using System.Net.Sockets;
-using System.Net.WebSockets;
-using System.Security.Authentication;
-using System.Security.Cryptography;
-using System.Text;
-using System.Diagnostics;
-using System.Buffers.Binary;
 
 namespace ReaRemote;
 
+// One listener, one identity and shared capture resources. Every authenticated
+// participant owns its writer, permissions, file transfers and cancellation.
 internal sealed class RemoteHost : IAsyncDisposable
 {
-    private const int FramesPerSecond = 15;
-    private readonly object _stateGate = new();
+    private readonly object _gate = new();
     private readonly IPAddress _bindAddress;
-    private CancellationTokenSource? _serverCancellation;
+    private readonly ConcurrentDictionary<string, RemoteHostConnection> _connections = new();
+    private readonly ConcurrentDictionary<string, Task> _tasks = new();
+    private readonly SharedFrameCache _frames = new();
+    private readonly AuthenticationThrottle _authentication = new();
+    private readonly SharedAudioHub _audio = new();
+    private readonly SharedInputState _input = new();
+    private readonly NativeVideoHub _videoHub;
+    private CancellationTokenSource? _stop;
     private TcpListener? _listener;
-    private TcpClient? _activeClient;
-    private ClientWebSocket? _relaySocket;
-    private Task? _acceptLoop;
     private SessionIdentity? _identity;
-    private FileTransferManager? _fileTransfers;
-    private SessionWriter? _activeWriter;
-    private CancellationTokenSource? _activeSessionCancellation;
+    private Task? _acceptLoop;
     private bool _pausedForUpdate;
-
-    public RemoteHost(IPAddress? bindAddress = null)
-    {
-        _bindAddress = bindAddress ?? IPAddress.Any;
-    }
-
+    private RemoteHostConnection? _legacyRelay;
+    private int _controllers;
+    public bool LockOnLastDisconnect { get; set; }
+    internal Action LockDesktop { get; set; } = () => WindowsDesktop.Lock();
+    public RemoteHost(IPAddress? bindAddress = null, bool testVideo = false) { _bindAddress = bindAddress ?? IPAddress.Any; _videoHub = new(testVideo); }
     public Func<ConnectionRequest, Task<bool>>? ConsentRequested { get; set; }
     public Func<FileOffer, Task<FileReceiveChoice>>? FileOffered { get; set; }
     public Func<string?, bool> InvitationValidator { get; set; } = InvitationStore.TryConsume;
     public Func<string?, string?, bool> UnattendedValidator { get; set; } = UnattendedAccessStore.Verify;
+    public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
+    public Func<string, DesktopCommandMessage, Task<SystemCommandResponse>>? DesktopCommandRequested { get; set; }
     public event Action<string>? StatusChanged;
     public event Action<bool, string>? SessionActivityChanged;
     public event Action<string>? ClipboardTextReceived;
     public event Action<ChatMessage>? ChatReceived;
     public event Action<ConnectionHistoryEntry>? AuditEvent;
-
+    public event Action<ParticipantsMessage>? ParticipantsChanged;
+    public event Action<CursorPresenceMessage>? CursorMoved;
+    public event Action<TransferProgress>? TransferProgressChanged;
+    public event Action<string>? FileSaved;
     public bool EnableAudio { get; set; } = true;
     public bool LocalNetworkOnly { get; set; } = true;
+    public string DisplayName { get; set; } = Environment.MachineName;
+    public int MaximumParticipants { get; set; } = 8;
     public SessionPermissions DefaultPermissions { get; set; } = SessionPermissions.All;
-    public SessionPermissions CurrentPermissions { get; private set; } = new(false, false, false, false, false, false, false);
-    public bool IsRunning => _serverCancellation is not null;
-    public bool HasActiveSession => _activeWriter is not null;
-    public bool IsBusy { get { lock (_stateGate) return _activeClient is not null || _activeWriter is not null; } }
+    public SessionPermissions CurrentPermissions
+    {
+        get
+        {
+            var permissions = Active.Select(c => c.CurrentPermissions).ToArray();
+            return new(permissions.Any(p => p.ViewScreen), permissions.Any(p => p.ControlInput), permissions.Any(p => p.Audio), permissions.Any(p => p.Clipboard), permissions.Any(p => p.Files), permissions.Any(p => p.Chat), permissions.Any(p => p.Restart));
+        }
+    }
+    public bool IsRunning => _stop is not null || _legacyRelay?.IsRunning == true;
+    public bool HasActiveSession => _connections.Values.Any(c => c.HasActiveSession) || _legacyRelay?.HasActiveSession == true;
+    public bool IsBusy { get { lock (_gate) return !_connections.IsEmpty || _legacyRelay?.IsBusy == true; } }
+    public string SessionCode => _identity?.Code ?? PersistentDeviceIdentity.Code;
+    public string Fingerprint => _identity?.Fingerprint ?? _legacyRelay?.Fingerprint ?? string.Empty;
+    public int Port { get; private set; }
+    public string Mode { get; private set; } = string.Empty;
+    private RemoteHostConnection[] Active => _connections.Values.Where(c => c.HasActiveSession).Concat(_legacyRelay?.HasActiveSession == true ? new[] { _legacyRelay } : []).ToArray();
+    public IReadOnlyList<Participant> Participants => Active.Select(c => c.Participant).ToArray();
+
     public bool TryPauseForUpdate()
     {
-        lock (_stateGate)
+        lock (_gate)
         {
-            if (_activeClient is not null || _activeWriter is not null) return false;
+            if (IsBusy) return false;
             _pausedForUpdate = true;
             return true;
         }
     }
-    public string SessionCode => _identity?.Code ?? PersistentDeviceIdentity.Code;
-    public string Fingerprint => _identity?.Fingerprint ?? string.Empty;
-    public int Port { get; private set; }
-    public string Mode { get; private set; } = string.Empty;
 
     public Task StartAsync(int port)
     {
-        EnsureNotRunning();
-        _pausedForUpdate = false;
+        if (IsRunning) throw new InvalidOperationException("El anfitrión ya está iniciado.");
         _identity = SessionIdentity.Create();
-        _serverCancellation = new CancellationTokenSource();
+        _stop = new CancellationTokenSource();
+        _pausedForUpdate = false;
         _listener = new TcpListener(_bindAddress, port);
-        _listener.Start(4);
+        _listener.Start(16);
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         Mode = "local";
-        _acceptLoop = AcceptLoopAsync(_serverCancellation.Token);
-        StatusChanged?.Invoke($"Esperando una conexión local en el puerto {port}.");
+        _acceptLoop = AcceptAsync(_stop.Token);
+        StatusChanged?.Invoke("Disponible en la red local por código.");
         return Task.CompletedTask;
     }
 
-    public async Task StartRelayAsync(Uri relayBaseUri, string? token = null)
+    private RemoteHostConnection CreateConnection(string id)
     {
-        EnsureNotRunning();
-        _identity = SessionIdentity.Create();
-        _serverCancellation = new CancellationTokenSource();
-        Port = 0;
-        Mode = "relay";
-        try
+        var connection = new RemoteHostConnection
         {
-            var firstSocket = await ConnectRelayHostAsync(relayBaseUri, token, _serverCancellation.Token);
-            _relaySocket = firstSocket;
-            _acceptLoop = RelayHostLoopAsync(firstSocket, relayBaseUri, token, _serverCancellation.Token);
-        }
-        catch
+            PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio,
+            DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested,
+            FileOffered = FileOffered, InvitationValidator = InvitationValidator,
+            UnattendedValidator = UnattendedValidator, FrameCache = _frames,
+            AudioHub = _audio, Authentication = _authentication, InputState = _input, VideoHub = _videoHub, ClientCertificateAllowed = ClientCertificateAllowed, DesktopCommandRequested = DesktopCommandRequested
+        };
+        connection.StatusChanged += message => StatusChanged?.Invoke(message);
+        connection.ClipboardTextReceived += text => ClipboardTextReceived?.Invoke(text);
+        connection.AuditEvent += entry => AuditEvent?.Invoke(entry);
+        connection.TransferProgressChanged += progress => TransferProgressChanged?.Invoke(progress);
+        connection.FileSaved += path => FileSaved?.Invoke(path);
+        connection.SessionActivityChanged += (_, _) => _ = PublishParticipantsAsync();
+        connection.ChatReceived += message =>
         {
-            _serverCancellation.Dispose();
-            _serverCancellation = null;
-            _identity.Dispose();
-            _identity = null;
-            Mode = string.Empty;
-            throw;
-        }
+            ChatReceived?.Invoke(message);
+            _ = BroadcastAsync(MessageType.ChatText, message, c => c.PeerId != id && c.CurrentPermissions.Chat);
+        };
+        connection.CursorMoved += cursor =>
+        {
+            CursorMoved?.Invoke(cursor);
+            _ = BroadcastAsync(MessageType.CursorPresence, cursor, c => c.CurrentPermissions.ViewScreen);
+        };
+        return connection;
     }
 
-    public Task SendFileAsync(string path)
-    {
-        if (!CurrentPermissions.Files)
-        {
-            throw new InvalidOperationException("La sesión no tiene permiso para transferir archivos.");
-        }
-        var transfers = _fileTransfers ?? throw new InvalidOperationException("No hay una sesión remota activa.");
-        return transfers.SendFileAsync(path);
-    }
-
-    public Task SendDirectoryAsync(string path)
-    {
-        if (!CurrentPermissions.Files)
-        {
-            throw new InvalidOperationException("La sesión no tiene permiso para transferir carpetas.");
-        }
-        var transfers = _fileTransfers ?? throw new InvalidOperationException("No hay una sesión remota activa.");
-        return transfers.SendDirectoryAsync(path);
-    }
-
-    public Task SendClipboardTextAsync(string text)
-    {
-        if (!CurrentPermissions.Clipboard)
-        {
-            throw new InvalidOperationException("La sesión no tiene permiso para sincronizar el portapapeles.");
-        }
-        return SendSessionJsonAsync(MessageType.ClipboardText, new ClipboardTextMessage(LimitText(text, 1_000_000)));
-    }
-
-    public Task SendChatAsync(string text)
-    {
-        if (!CurrentPermissions.Chat)
-        {
-            throw new InvalidOperationException("La sesión no tiene permiso para usar el chat.");
-        }
-        var message = new ChatMessage(Environment.MachineName, LimitText(text, 4000), DateTimeOffset.UtcNow);
-        ChatReceived?.Invoke(message);
-        return SendSessionJsonAsync(MessageType.ChatText, message);
-    }
-
-    private async Task SendSessionJsonAsync<T>(MessageType type, T value)
-    {
-        SessionWriter? writer;
-        CancellationToken token;
-        lock (_stateGate)
-        {
-            writer = _activeWriter;
-            token = _activeSessionCancellation?.Token ?? CancellationToken.None;
-        }
-        if (writer is null || token.IsCancellationRequested)
-        {
-            throw new InvalidOperationException("No hay una sesión remota activa.");
-        }
-        await writer.WriteJsonAsync(type, value, token);
-    }
-
-    public async Task StopAsync()
-    {
-        if (_serverCancellation is null && _identity is null)
-        {
-            return;
-        }
-
-        var cancellation = _serverCancellation;
-        var listener = _listener;
-        var loop = _acceptLoop;
-        var client = _activeClient;
-        var relay = _relaySocket;
-        _listener = null;
-        _acceptLoop = null;
-        _serverCancellation = null;
-        _relaySocket = null;
-        cancellation?.Cancel();
-        listener?.Stop();
-        client?.Close();
-        relay?.Abort();
-        relay?.Dispose();
-
-        if (loop is not null)
-        {
-            try
-            {
-                await loop.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            catch (WebSocketException)
-            {
-            }
-        }
-
-        cancellation?.Dispose();
-        _identity?.Dispose();
-        _identity = null;
-        Port = 0;
-        Mode = string.Empty;
-        CurrentPermissions = new(false, false, false, false, false, false, false);
-        SessionActivityChanged?.Invoke(false, "Sesión detenida");
-        StatusChanged?.Invoke("Anfitrión detenido.");
-    }
-
-    private void EnsureNotRunning()
-    {
-        if (IsRunning)
-        {
-            throw new InvalidOperationException("El anfitrión ya está iniciado.");
-        }
-    }
-
-    private async Task AcceptLoopAsync(CancellationToken cancellationToken)
+    private async Task AcceptAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
             TcpClient? client = null;
             try
             {
-                var listener = _listener;
-                if (listener is null) break;
-                client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
-                if (LocalNetworkOnly && (client.Client.RemoteEndPoint is not IPEndPoint peer || !LocalDiscovery.IsLocalAddress(peer.Address)))
+                client = await _listener!.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                if (LocalNetworkOnly && (client.Client.RemoteEndPoint is not IPEndPoint peer || !LocalDiscovery.IsLocalAddress(peer.Address))) { client.Dispose(); continue; }
+                var id = Guid.NewGuid().ToString("N");
+                RemoteHostConnection connection;
+                lock (_gate)
                 {
-                    client.Dispose();
-                    continue;
+                    if (_pausedForUpdate || _connections.Count >= Math.Clamp(MaximumParticipants, 1, 16)) { client.Dispose(); continue; }
+                    connection = CreateConnection(id);
+                    _connections[id] = connection;
                 }
                 client.NoDelay = true;
-                lock (_stateGate)
+                var accepted = client;
+                var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _tasks[id] = done.Task;
+                _ = Task.Run(async () =>
                 {
-                    if (_pausedForUpdate) { client.Dispose(); continue; }
-                    _activeClient = client;
-                }
-                await AuthenticateServerAndRunAsync(client.GetStream(), client.Client.RemoteEndPoint?.ToString() ?? "equipo desconocido", cancellationToken);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception exception)
-            {
-                StatusChanged?.Invoke($"Conexión finalizada: {exception.Message}");
-            }
-            finally
-            {
-                client?.Dispose();
-                lock (_stateGate)
-                {
-                    if (ReferenceEquals(_activeClient, client))
+                    try { await connection.RunAcceptedAsync(accepted, cancellationToken).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception exception) { StatusChanged?.Invoke("Conexión finalizada: " + exception.Message); }
+                    finally
                     {
-                        _activeClient = null;
+                        _connections.TryRemove(id, out _);
+                        await connection.DisposeAsync().ConfigureAwait(false);
+                        await PublishParticipantsAsync().ConfigureAwait(false);
+                        done.TrySetResult();
+                        _tasks.TryRemove(id, out _);
                     }
-                }
-                SessionActivityChanged?.Invoke(false, "Esperando conexión");
+                });
+                client = null;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+            catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested) { break; }
+            catch (SocketException) when (cancellationToken.IsCancellationRequested) { break; }
+            catch (Exception exception) { StatusChanged?.Invoke("No se pudo recibir una conexión: " + exception.Message); }
+            finally { client?.Dispose(); }
         }
     }
 
-    private async Task<ClientWebSocket> ConnectRelayHostAsync(Uri baseUri, string? token, CancellationToken cancellationToken)
+    private async Task PublishParticipantsAsync()
     {
-        var socket = await RelayConnector.OpenAsync(baseUri, token, cancellationToken);
-        try
-        {
-            await RelayConnector.SendJoinAsync(socket, "host", _identity!.Code, cancellationToken, _identity.Fingerprint);
-            var status = await RelayConnector.ReceiveStatusAsync(socket, cancellationToken);
-            if (!string.Equals(status.Status, "waiting", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException(status.Message);
-            }
-            StatusChanged?.Invoke(status.Message);
-            return socket;
-        }
-        catch
-        {
-            socket.Dispose();
-            throw;
-        }
+        var roster = new ParticipantsMessage(Participants);
+        var controllers = Active.Count(c => c.CurrentPermissions.ControlInput);
+        var previous = Interlocked.Exchange(ref _controllers, controllers);
+        if (LockOnLastDisconnect && previous > 0 && controllers == 0) LockDesktop();
+        ParticipantsChanged?.Invoke(roster);
+        SessionActivityChanged?.Invoke(roster.Participants.Count > 0,
+            roster.Participants.Count > 0 ? $"{roster.Participants.Count} participante(s): {string.Join(", ", roster.Participants.Select(p => p.Name))}" : "Disponible en esta red");
+        await BroadcastAsync(MessageType.Participants, roster, _ => true).ConfigureAwait(false);
     }
 
-    private async Task RelayHostLoopAsync(ClientWebSocket firstSocket, Uri baseUri, string? token, CancellationToken cancellationToken)
+    private Task BroadcastAsync<T>(MessageType type, T message, Func<RemoteHostConnection, bool> predicate)
+        => Task.WhenAll(Active.Where(predicate).Select(async c =>
+        {
+            try { if (type == MessageType.CursorPresence) await c.SendPresenceAsync(type, message).ConfigureAwait(false); else await c.SendJsonAsync(type, message).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is OperationCanceledException or System.IO.IOException or ObjectDisposedException or InvalidOperationException) { }
+        }));
+
+    public Task SendChatAsync(string text)
     {
-        ClientWebSocket? socket = firstSocket;
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            try
-            {
-                socket ??= await ConnectRelayHostAsync(baseUri, token, cancellationToken);
-                lock (_stateGate)
-                {
-                    _relaySocket = socket;
-                }
-                var paired = await RelayConnector.ReceiveStatusAsync(socket, cancellationToken);
-                if (!string.Equals(paired.Status, "paired", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidOperationException(paired.Message);
-                }
-                await AuthenticateServerAndRunAsync(new WebSocketStream(socket), $"relay · {paired.Peer ?? "equipo remoto"}", cancellationToken);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception exception)
-            {
-                StatusChanged?.Invoke($"Relay desconectado: {exception.Message}");
-            }
-            finally
-            {
-                socket?.Dispose();
-                socket = null;
-                lock (_stateGate)
-                {
-                    _relaySocket = null;
-                }
-                SessionActivityChanged?.Invoke(false, "Esperando conexión por relay");
-            }
-
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(1200, cancellationToken);
-                StatusChanged?.Invoke("Volviendo a registrar la sesión en el relay…");
-            }
-        }
+        var message = new ChatMessage(DisplayName, text[..Math.Min(text.Length, 4000)], DateTimeOffset.UtcNow, "host");
+        ChatReceived?.Invoke(message);
+        return BroadcastAsync(MessageType.ChatText, message, c => c.CurrentPermissions.Chat);
     }
-
-    private async Task AuthenticateServerAndRunAsync(Stream transport, string endpoint, CancellationToken serverCancellation)
+    public Task SendClipboardTextAsync(string text) => BroadcastAsync(MessageType.ClipboardText, new ClipboardTextMessage(text), c => c.CurrentPermissions.Clipboard);
+    public Task SendFileAsync(string path) => Task.WhenAll(Active.Where(c => c.CurrentPermissions.Files).Select(c => c.SendFileAsync(path)));
+    public Task SendDirectoryAsync(string path) => Task.WhenAll(Active.Where(c => c.CurrentPermissions.Files).Select(c => c.SendDirectoryAsync(path)));
+    public Task CancelTransferAsync(Guid id) => Task.WhenAll(Active.Select(c => c.CancelTransferAsync(id)));
+    public Task DisconnectAsync(string id) => _connections.TryGetValue(id, out var connection) ? connection.StopAsync() : Task.CompletedTask;
+    public Task EnforceClientTrustAsync() => Task.WhenAll(Active.Where(c => !ClientCertificateAllowed(c.ControllerFingerprint)).Select(c => c.StopAsync()));
+    public Task BroadcastCursorAsync(CursorPresenceMessage cursor) => BroadcastAsync(MessageType.CursorPresence, cursor, c => c.CurrentPermissions.ViewScreen);
+    public async Task StartRelayAsync(Uri uri, string? token = null)
     {
-        using var stream = new SslStream(transport, leaveInnerStreamOpen: false);
-        StatusChanged?.Invoke($"Negociando TLS extremo a extremo con {endpoint}…");
-        await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
-        {
-            ServerCertificate = _identity!.Certificate,
-            EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-            ClientCertificateRequired = false,
-            CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck
-        }, serverCancellation);
-        StatusChanged?.Invoke("TLS extremo a extremo establecido.");
-        await HandleSecureSessionAsync(stream, endpoint, serverCancellation);
+        if (IsRunning) throw new InvalidOperationException("El anfitrión ya está iniciado.");
+        _legacyRelay = CreateConnection(Guid.NewGuid().ToString("N"));
+        await _legacyRelay.StartRelayAsync(uri, token).ConfigureAwait(false);
+        Mode = "relay";
     }
-
-    private async Task HandleSecureSessionAsync(SslStream stream, string endpoint, CancellationToken serverCancellation)
+    public async Task StopAsync()
     {
-        using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
-        handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(30));
-        var helloMessage = await RemoteProtocol.ReadAsync(stream, handshakeTimeout.Token);
-        if (helloMessage is null || helloMessage.Type != MessageType.Hello)
-        {
-            throw new InvalidDataException("No se recibió un saludo válido.");
-        }
-
-        var hello = RemoteProtocol.ReadJson<HelloRequest>(helloMessage);
-        var clientName = SanitizeClientName(hello.ClientName);
-        if (!CodesMatch(hello.Code, _identity!.Code))
-        {
-            await RemoteProtocol.WriteJsonAsync(stream, MessageType.HelloResponse,
-                new HelloResponse(false, "Código único incorrecto.", 0, 0, FramesPerSecond), serverCancellation);
-            StatusChanged?.Invoke($"Se rechazó un código incorrecto desde {endpoint}.");
-            AuditEvent?.Invoke(new ConnectionHistoryEntry(DateTimeOffset.UtcNow, "Entrante", clientName, endpoint, "Código rechazado", string.Empty));
-            return;
-        }
-
-        var requestedPermissions = hello.RequestedPermissions ?? SessionPermissions.All;
-        var grantedPermissions = requestedPermissions.Intersect(DefaultPermissions);
-        var authorizationMethod = "consentimiento";
-        bool approved;
-        string rejectionMessage;
-
-        if (!string.IsNullOrWhiteSpace(hello.InvitationToken))
-        {
-            approved = InvitationValidator(hello.InvitationToken);
-            authorizationMethod = "invitación temporal";
-            rejectionMessage = "La invitación es incorrecta, expiró o ya fue utilizada.";
-        }
-        else if (!string.IsNullOrEmpty(hello.UnattendedPassword) || !string.IsNullOrWhiteSpace(hello.TotpCode))
-        {
-            approved = UnattendedValidator(hello.UnattendedPassword, hello.TotpCode);
-            authorizationMethod = "acceso desatendido con 2FA";
-            rejectionMessage = "La contraseña o el código 2FA del acceso desatendido no es válido.";
-        }
-        else
-        {
-            StatusChanged?.Invoke($"{clientName} ({endpoint}) solicita acceso.");
-            approved = ConsentRequested is not null && await ConsentRequested(new ConnectionRequest(endpoint, clientName, requestedPermissions));
-            rejectionMessage = "El usuario del equipo remoto rechazó la solicitud.";
-        }
-
-        if (!approved)
-        {
-            await RemoteProtocol.WriteJsonAsync(stream, MessageType.HelloResponse,
-                new HelloResponse(false, rejectionMessage, 0, 0, FramesPerSecond), serverCancellation);
-            AuditEvent?.Invoke(new ConnectionHistoryEntry(DateTimeOffset.UtcNow, "Entrante", clientName, endpoint, "Acceso rechazado", grantedPermissions.ToDisplayText()));
-            return;
-        }
-
-        var bounds = DesktopFrameSource.GetVirtualBounds();
-        await RemoteProtocol.WriteJsonAsync(stream, MessageType.HelloResponse,
-            new HelloResponse(true, $"Conexión autorizada mediante {authorizationMethod}.", bounds.Width, bounds.Height, FramesPerSecond, grantedPermissions, authorizationMethod), serverCancellation);
-        CurrentPermissions = grantedPermissions;
-        SessionActivityChanged?.Invoke(true, $"Sesión activa desde {clientName} · {endpoint} · {authorizationMethod}");
-        StatusChanged?.Invoke($"Sesión remota activa con permisos: {grantedPermissions.ToDisplayText()}.");
-        AuditEvent?.Invoke(new ConnectionHistoryEntry(DateTimeOffset.UtcNow, "Entrante", clientName, endpoint, $"Autorizado · {authorizationMethod}", grantedPermissions.ToDisplayText()));
-
-        using var sessionCancellation = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
-        using var writer = new SessionWriter(stream);
-        var displayState = new SessionDisplayState();
-        var streamController = new AdaptiveStreamController(hello.PerformanceMode);
-        await using var transfers = new FileTransferManager(writer, sessionCancellation.Token)
-        {
-            FileOffered = offer => grantedPermissions.Files
-                ? FileOffered?.Invoke(offer) ?? Task.FromResult(new FileReceiveChoice(false, null, "Transferencias deshabilitadas."))
-                : Task.FromResult(new FileReceiveChoice(false, null, "La sesión no tiene permiso para transferir archivos."))
-        };
-        transfers.StatusChanged += message => StatusChanged?.Invoke(message);
-        lock (_stateGate)
-        {
-            _fileTransfers = transfers;
-            _activeWriter = writer;
-            _activeSessionCancellation = sessionCancellation;
-        }
-        await writer.WriteJsonAsync(MessageType.DisplayList,
-            new DisplayListMessage(displayState.Displays, displayState.SelectedId), sessionCancellation.Token);
-
-        var tasks = new List<Task>
-        {
-            ReceiveCommandsAsync(stream, writer, transfers, displayState, streamController, grantedPermissions, sessionCancellation.Token)
-        };
-        if (grantedPermissions.ViewScreen)
-        {
-            tasks.Add(SendFramesAsync(writer, displayState, streamController, sessionCancellation.Token));
-        }
-        if (EnableAudio && grantedPermissions.Audio)
-        {
-            tasks.Add(SendAudioAsync(writer, sessionCancellation.Token));
-        }
-
-        await Task.WhenAny(tasks);
-        sessionCancellation.Cancel();
-        try
-        {
-            await Task.WhenAll(tasks);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (IOException)
-        {
-        }
-        finally
-        {
-            lock (_stateGate)
-            {
-                if (ReferenceEquals(_fileTransfers, transfers))
-                {
-                    _fileTransfers = null;
-                }
-                if (ReferenceEquals(_activeWriter, writer))
-                {
-                    _activeWriter = null;
-                    _activeSessionCancellation = null;
-                    CurrentPermissions = new(false, false, false, false, false, false, false);
-                }
-            }
-        }
-        StatusChanged?.Invoke("El cliente se desconectó.");
-        AuditEvent?.Invoke(new ConnectionHistoryEntry(DateTimeOffset.UtcNow, "Entrante", clientName, endpoint, "Sesión finalizada", grantedPermissions.ToDisplayText()));
+        var stop = _stop;
+        if (stop is null && _legacyRelay is null) return;
+        stop?.Cancel();
+        _listener?.Stop();
+        if (_acceptLoop is not null) await _acceptLoop.ConfigureAwait(false);
+        await Task.WhenAll(_connections.Values.Select(c => c.StopAsync())).ConfigureAwait(false);
+        await Task.WhenAll(_tasks.Values).ConfigureAwait(false);
+        if (_legacyRelay is not null) await _legacyRelay.DisposeAsync().ConfigureAwait(false);
+        _legacyRelay = null;
+        _audio.Stop();
+        _frames.Dispose();
+        _videoHub.Dispose();
+        _identity?.Dispose(); _identity = null;
+        _stop = null; _listener = null; _acceptLoop = null; stop?.Dispose();
+        Port = 0; Mode = string.Empty;
+        SessionActivityChanged?.Invoke(false, "Disponible cuando reanudes el acceso");
+        StatusChanged?.Invoke("Anfitrión detenido.");
     }
-
-    private static async Task SendFramesAsync(SessionWriter writer, SessionDisplayState displayState, AdaptiveStreamController streamController, CancellationToken cancellationToken)
-    {
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            var started = Stopwatch.GetTimestamp();
-            var settings = streamController.GetSettings();
-            var frame = DesktopFrameSource.CaptureJpeg(
-                displayState.Bounds,
-                settings.JpegQuality,
-                settings.MaximumWidth,
-                settings.MaximumHeight);
-            var sequence = streamController.RegisterFrame();
-            var payload = new byte[sizeof(long) + frame.Length];
-            BinaryPrimitives.WriteInt64BigEndian(payload, sequence);
-            frame.CopyTo(payload, sizeof(long));
-            await writer.WriteAsync(MessageType.Frame, payload, cancellationToken);
-
-            var elapsed = Stopwatch.GetElapsedTime(started);
-            streamController.ObserveFrame(frame.Length, elapsed, settings);
-            var remaining = TimeSpan.FromMilliseconds(settings.IntervalMilliseconds) - elapsed;
-            if (remaining > TimeSpan.Zero)
-            {
-                await Task.Delay(remaining, cancellationToken);
-            }
-        }
-    }
-
-    private async Task SendAudioAsync(SessionWriter writer, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var audio = new DesktopAudioCapture();
-            await writer.WriteJsonAsync(MessageType.AudioFormat, audio.Format, cancellationToken);
-            audio.Start();
-            await foreach (var chunk in audio.ReadAllAsync(cancellationToken))
-            {
-                await writer.WriteAsync(MessageType.AudioData, chunk, cancellationToken);
-            }
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                StatusChanged?.Invoke("La captura de audio terminó; la sesión de pantalla continúa.");
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            StatusChanged?.Invoke($"Audio no disponible: {exception.Message}");
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-        }
-    }
-
-    private async Task ReceiveCommandsAsync(Stream stream, SessionWriter writer, FileTransferManager transfers, SessionDisplayState displayState, AdaptiveStreamController streamController, SessionPermissions permissions, CancellationToken cancellationToken)
-    {
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            var message = await RemoteProtocol.ReadAsync(stream, cancellationToken);
-            if (message is null || message.Type == MessageType.Disconnect)
-            {
-                break;
-            }
-            if (await transfers.HandleMessageAsync(message))
-            {
-                continue;
-            }
-            switch (message.Type)
-            {
-                case MessageType.Pointer:
-                    if (permissions.ControlInput)
-                    {
-                        RemoteInput.Apply(RemoteProtocol.ReadJson<PointerCommand>(message), displayState.Bounds);
-                    }
-                    break;
-                case MessageType.Key:
-                    if (permissions.ControlInput)
-                    {
-                        RemoteInput.Apply(RemoteProtocol.ReadJson<KeyCommand>(message));
-                    }
-                    break;
-                case MessageType.ClipboardText:
-                    if (permissions.Clipboard)
-                    {
-                        ClipboardTextReceived?.Invoke(LimitText(RemoteProtocol.ReadJson<ClipboardTextMessage>(message).Text, 1_000_000));
-                    }
-                    break;
-                case MessageType.ChatText:
-                    if (permissions.Chat)
-                    {
-                        var chat = RemoteProtocol.ReadJson<ChatMessage>(message);
-                        ChatReceived?.Invoke(chat with { Text = LimitText(chat.Text, 4000) });
-                    }
-                    break;
-                case MessageType.DisplaySelect:
-                    if (permissions.ViewScreen && displayState.Select(RemoteProtocol.ReadJson<DisplaySelectMessage>(message).DisplayId))
-                    {
-                        var selected = displayState.Displays.First(item => item.Id == displayState.SelectedId);
-                        StatusChanged?.Invoke($"El visor seleccionó {selected.Name} ({selected.Width}×{selected.Height}).");
-                    }
-                    break;
-                case MessageType.FrameAcknowledgement:
-                    if (permissions.ViewScreen)
-                    {
-                        streamController.Acknowledge(RemoteProtocol.ReadJson<FrameAcknowledgement>(message).Sequence);
-                        if (streamController.TryCreateTelemetry(out var telemetry))
-                        {
-                            await writer.WriteJsonAsync(MessageType.PerformanceTelemetry, telemetry, cancellationToken);
-                        }
-                    }
-                    break;
-                case MessageType.PerformanceModeSelect:
-                    if (permissions.ViewScreen)
-                    {
-                        var selectedMode = RemoteProtocol.ReadJson<PerformanceModeSelectMessage>(message).Mode;
-                        streamController.SetMode(selectedMode);
-                        StatusChanged?.Invoke($"Perfil de vídeo cambiado a {selectedMode}.");
-                    }
-                    break;
-                case MessageType.SystemCommand:
-                    var command = RemoteProtocol.ReadJson<SystemCommandMessage>(message);
-                    if (!permissions.Restart || command.Action != RemoteSystemAction.Restart)
-                    {
-                        await writer.WriteJsonAsync(MessageType.SystemCommandResponse,
-                            new SystemCommandResponse(command.CommandId, false, "La sesión no tiene permiso para reiniciar el equipo."), cancellationToken);
-                        break;
-                    }
-                    var reconnectInvitation = InvitationStore.Create(TimeSpan.FromMinutes(10));
-                    await writer.WriteJsonAsync(MessageType.SystemCommandResponse,
-                        new SystemCommandResponse(command.CommandId, true, "Reinicio programado. GallineroDesk intentará reconectar.", reconnectInvitation.Token), cancellationToken);
-                    StatusChanged?.Invoke("El visor autorizó un reinicio remoto; Windows se reiniciará en 10 segundos.");
-                    Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 10 /c \"Reinicio solicitado mediante GallineroDesk\"")
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    });
-                    break;
-            }
-        }
-    }
-
-    private static string LimitText(string? value, int maximumLength)
-    {
-        value ??= string.Empty;
-        return value.Length <= maximumLength ? value : value[..maximumLength];
-    }
-
-    private static bool CodesMatch(string supplied, string expected)
-    {
-        var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes(supplied ?? string.Empty));
-        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
-        return CryptographicOperations.FixedTimeEquals(suppliedHash, expectedHash);
-    }
-
-    private static string SanitizeClientName(string value)
-    {
-        var clean = new string((value ?? string.Empty).Where(character => !char.IsControl(character)).Take(80).ToArray()).Trim();
-        return string.IsNullOrWhiteSpace(clean) ? "Cliente GallineroDesk" : clean;
-    }
-
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
 }

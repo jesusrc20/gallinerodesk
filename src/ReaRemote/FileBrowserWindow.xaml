@@ -1,0 +1,28 @@
+<Window x:Class="ReaRemote.FileBrowserWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Archivos · GallineroDesk" Width="1160" Height="720" MinWidth="800" MinHeight="500" Background="{StaticResource WindowBrush}">
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,18"><TextBlock Text="Archivos y carpetas" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Selecciona una carpeta de destino y transfiere en ambos sentidos. No se sobrescriben archivos existentes." Margin="0,6,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/></StackPanel>
+  <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TextBlock Text="Esta computadora" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+    <DockPanel Grid.Row="1" Margin="0,0,0,10"><Button Content="↑" DockPanel.Dock="Right" Click="LocalUp_Click" ToolTip="Carpeta superior"/><Button Content="Ir" DockPanel.Dock="Right" Click="LocalGo_Click" Margin="8,0"/><TextBox x:Name="LocalPathTextBox" KeyDown="LocalPath_KeyDown" AutomationProperties.Name="Carpeta local"/></DockPanel>
+    <DataGrid x:Name="LocalFilesGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{StaticResource CardBrush}" MouseDoubleClick="LocalFiles_DoubleClick" AllowDrop="True" Drop="LocalFiles_Drop" DragOver="Files_DragOver">
+     <DataGrid.Columns><DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Tipo" Binding="{Binding KindText}" Width="70"/><DataGridTextColumn Header="Tamaño" Binding="{Binding SizeText}" Width="90"/></DataGrid.Columns>
+    </DataGrid>
+    <Button Grid.Row="3" Content="Enviar seleccionados →" Click="Upload_Click" Margin="0,12,0,0" HorizontalAlignment="Right"/>
+   </Grid>
+   <Grid Grid.Column="2"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TextBlock x:Name="RemoteTitleTextBlock" Text="Computadora remota" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+    <DockPanel Grid.Row="1" Margin="0,0,0,10"><Button Content="↑" DockPanel.Dock="Right" Click="RemoteUp_Click" ToolTip="Carpeta superior"/><Button Content="Ir" DockPanel.Dock="Right" Click="RemoteGo_Click" Margin="8,0"/><TextBox x:Name="RemotePathTextBox" KeyDown="RemotePath_KeyDown" AutomationProperties.Name="Carpeta remota"/></DockPanel>
+    <DataGrid x:Name="RemoteFilesGrid" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{StaticResource CardBrush}" MouseDoubleClick="RemoteFiles_DoubleClick" AllowDrop="True" Drop="RemoteFiles_Drop" DragOver="Files_DragOver">
+     <DataGrid.Columns><DataGridTextColumn Header="Nombre" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Tipo" Binding="{Binding KindText}" Width="70"/><DataGridTextColumn Header="Tamaño" Binding="{Binding SizeText}" Width="90"/></DataGrid.Columns>
+    </DataGrid>
+    <Button Grid.Row="3" Content="← Recibir seleccionados" Click="Download_Click" Margin="0,12,0,0" HorizontalAlignment="Left"/>
+   </Grid>
+  </Grid>
+  <StackPanel Grid.Row="2" Margin="0,14,0,0"><TextBlock x:Name="TransferStatusTextBlock" Text="Abre una carpeta con doble clic. Puedes seleccionar varios archivos o carpetas." TextWrapping="Wrap"/><ProgressBar x:Name="TransferProgressBar" Height="3" Margin="0,10,0,0" Visibility="Collapsed" IsIndeterminate="True"/></StackPanel>
+ </Grid>
+</Window>

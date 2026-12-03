@@ -11,6 +11,9 @@ public partial class App : System.Windows.Application
 {
     private Mutex? _instance;
     private bool _ownsInstance;
+    private EventWaitHandle? _activationEvent;
+    private RegisteredWaitHandle? _activationWait;
+    private BackgroundSupervisor? _supervisor;
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -19,12 +22,15 @@ public partial class App : System.Windows.Application
             Shutdown();
             return;
         }
+        if (BackgroundSupervisor.TryRunWorker(e.Args)) { Shutdown(); return; }
         if (UpdateService.IsInstalled)
         {
             _instance = new Mutex(true, "Local\\GallineroDesk-" + Environment.UserName, out var created);
             _ownsInstance = created;
             if (!created)
             {
+                try { using var signal = EventWaitHandle.OpenExisting("Local\\GallineroDesk.Activate-" + Environment.UserName); signal.Set(); }
+                catch (WaitHandleCannotBeOpenedException) { }
                 foreach (var process in System.Diagnostics.Process.GetProcessesByName("GallineroDesk"))
                 {
                     try
@@ -45,6 +51,12 @@ public partial class App : System.Windows.Application
         }
         var window = new MainWindow();
         MainWindow = window;
+        if (UpdateService.IsInstalled)
+        {
+            _activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\GallineroDesk.Activate-" + Environment.UserName);
+            _activationWait = ThreadPool.RegisterWaitForSingleObject(_activationEvent, (_, _) => Dispatcher.BeginInvoke(window.RestoreMainWindow), null, Timeout.Infinite, false);
+            if (SettingsStore.Load().RecoverAfterCrash) _supervisor = BackgroundSupervisor.Start();
+        }
         window.Show();
     }
 
@@ -54,6 +66,9 @@ public partial class App : System.Windows.Application
     private static extern bool ShowWindow(IntPtr window, int command);
     protected override void OnExit(ExitEventArgs e)
     {
+        _supervisor?.Dispose();
+        _activationWait?.Unregister(null);
+        _activationEvent?.Dispose();
         if (_ownsInstance) _instance?.ReleaseMutex();
         _instance?.Dispose();
         base.OnExit(e);

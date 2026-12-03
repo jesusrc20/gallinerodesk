@@ -30,10 +30,16 @@ public partial class MainWindow
             QuickConnectionStatusTextBlock.Text = "Solo necesitas el código de nueve dígitos. La otra persona acepta la solicitud.";
             UpdateLayout();
             SaveDemoView(Path.Combine(directory, "GallineroDesk-Local.png"));
+            RequireDemo(MinimizeWindowButton.IsVisible && MaximizeWindowButton.IsVisible && CloseWindowButton.IsVisible, "No se mostraron los controles de ventana.");
+            NavigationTabs.SelectedItem = WorkspaceTab; UpdateLayout();
+            SaveDemoView(Path.Combine(directory, "GallineroDesk-Workspace.png"));
+            NavigationTabs.SelectedItem = ProTab; UpdateLayout();
+            SaveDemoView(Path.Combine(directory, "GallineroDesk-Settings.png"));
             NavigationTabs.SelectedItem = ConnectTab;
             UpdateLayout();
             RequireDemo(!ConnectInternetButton.IsVisible && !ViewerHostTextBox.IsVisible && !ViewerPortTextBox.IsVisible, "Conectar sigue pidiendo IP, puerto o Internet.");
             RequireDemo(UpdateService.PublicManifestUrl.Contains("gallinerodesk-updates"), "No se configuró el canal público.");
+            await VerifyWindowsExperienceAsync(directory);
             await File.WriteAllTextAsync(Path.Combine(directory, "local-ui-result.txt"), "OK: pantalla por código, disponibilidad al abrir, rechazo del código propio, pausa y reanudación, IP/puerto/Internet ocultos y canal público sin inicio de sesión.\n");
         }
         catch (Exception exception)

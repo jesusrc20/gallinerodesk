@@ -63,8 +63,8 @@ public partial class MainWindow
 
     private void SaveDemoView(string path)
     {
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(MainRoot.ActualWidth), (int)Math.Ceiling(MainRoot.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(MainRoot);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(ShellRoot.ActualWidth), (int)Math.Ceiling(ShellRoot.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(ShellRoot);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path);

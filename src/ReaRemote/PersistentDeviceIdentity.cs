@@ -16,7 +16,7 @@ internal static partial class PersistentDeviceIdentity
     public static X509Certificate2 CreateCertificate()
     {
         var identity = CurrentIdentity.Value;
-        return new X509Certificate2(
+        return X509CertificateLoader.LoadPkcs12(
             Convert.FromBase64String(identity.CertificatePfx),
             identity.CertificatePassword,
             X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet);
@@ -45,7 +45,7 @@ internal static partial class PersistentDeviceIdentity
                 var existing = JsonSerializer.Deserialize<DeviceIdentityFile>(File.ReadAllText(sourcePath));
                 if (existing is not null && DeviceCodePattern().IsMatch(existing.Code))
                 {
-                    using var certificate = new X509Certificate2(
+                    using var certificate = X509CertificateLoader.LoadPkcs12(
                         Convert.FromBase64String(existing.CertificatePfx),
                         existing.CertificatePassword,
                         X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.Exportable);

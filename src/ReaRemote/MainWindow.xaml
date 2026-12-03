@@ -1,14 +1,16 @@
 <Window x:Class="ReaRemote.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GallineroDesk" Icon="Assets/GallineroDeskLogo.png" Height="900" Width="1380" MinHeight="760" MinWidth="1120"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" PreviewKeyDown="MainWindow_PreviewKeyDown">
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="GallineroDesk" Icon="Assets/GallineroDeskLogo.png" Height="820" Width="1280" MinHeight="620" MinWidth="940"
+        WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" PreviewKeyDown="MainWindow_PreviewKeyDown">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False" /></shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <Style x:Key="SidebarTabItem" TargetType="TabItem">
             <Setter Property="Foreground" Value="#57564F" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="14" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Width" Value="210" />
             <Setter Property="Margin" Value="0,2" />
             <Setter Property="Cursor" Value="Hand" />
@@ -68,7 +70,20 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="MainRoot">
+    <Grid x:Name="ShellRoot">
+      <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
+        <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button Content="Chat" Click="ToggleFloatingChat_Click" ToolTip="Mostrar u ocultar el chat flotante" Style="{StaticResource SubtleButton}" Margin="0,4,12,4" />
+            <Button x:Name="MinimizeWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="MinimizeWindow_Click" ToolTip="Minimizar" AutomationProperties.Name="Minimizar ventana"><Canvas Width="12" Height="12"><Path Data="M0,6 L12,6" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
+            <Button x:Name="MaximizeWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="MaximizeWindow_Click" ToolTip="Maximizar o restaurar" AutomationProperties.Name="Maximizar o restaurar ventana"><Canvas Width="12" Height="12"><Path x:Name="MaximizeWindowIcon" Data="M1,1 L11,1 L11,11 L1,11 Z" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
+            <Button x:Name="CloseWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="CloseWindow_Click" ToolTip="Cerrar ventana; el acceso sigue disponible en la bandeja" AutomationProperties.Name="Cerrar ventana"><Canvas Width="12" Height="12"><Path Data="M1,1 L11,11 M1,11 L11,1" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
+          </StackPanel>
+          <TextBlock x:Name="WindowIdentityTextBlock" Text="GallineroDesk" VerticalAlignment="Center" Margin="18,0" FontWeight="SemiBold" IsHitTestVisible="False" />
+        </DockPanel>
+      </Border>
+    <Grid x:Name="MainRoot" Grid.Row="1">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="236" />
             <ColumnDefinition Width="1" />
@@ -80,7 +95,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel MaxWidth="1060" HorizontalAlignment="Left">
                         <TextBlock Text="Conéctate con un código" Style="{StaticResource PageTitle}" />
-                        <TextBlock Text="Abre GallineroDesk en las dos computadoras de la misma red. Escribe el código del otro equipo y espera su autorización." Style="{StaticResource PageDescription}" />
+                        <TextBlock Text="Conecta con otra computadora de tu red. Usa su contraseña para entrar directamente o envía una solicitud de acceso." Style="{StaticResource PageDescription}" />
                         <Border Style="{StaticResource CardStyle}" Padding="22" Margin="0,0,0,20">
                             <StackPanel>
                                 <TextBlock Text="Conectar a otro equipo" Style="{StaticResource SectionTitle}" />
@@ -89,7 +104,12 @@
                                     <TextBox x:Name="QuickConnectCodeTextBox" MaxLength="13" FontSize="24" FontFamily="Cascadia Mono, Consolas" VerticalContentAlignment="Center" ToolTip="Código único del otro equipo" KeyDown="QuickConnectCodeTextBox_KeyDown" />
                                     <Button x:Name="QuickConnectButton" Grid.Column="2" Content="Conectar" Click="QuickConnectButton_Click" MinWidth="150" VerticalAlignment="Stretch" />
                                 </Grid>
-                                <TextBlock x:Name="QuickConnectionStatusTextBlock" Text="Solo necesitas el código de nueve dígitos. La otra persona acepta la solicitud." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                <Grid Margin="0,12,0,0">
+                                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                  <StackPanel><Label Content="Contraseña de conexión (opcional)"/><PasswordBox x:Name="QuickConnectionPasswordBox" ToolTip="La contraseña definida en el otro equipo permite entrar sin pedir aceptación"/></StackPanel>
+                                  <StackPanel Grid.Column="2"><Label Content="Código 2FA (solo si está activado)"/><TextBox x:Name="QuickTotpTextBox" MaxLength="6"/></StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="QuickConnectionStatusTextBlock" Text="Usa el código y la contraseña del equipo, o solicita que acepten tu conexión." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
                             </StackPanel>
                         </Border>
 
@@ -190,7 +210,7 @@
                                 <Border Background="#EDF6F4" BorderBrush="#D5EAE5" BorderThickness="1" CornerRadius="6" Padding="16" Margin="0,16,0,0">
                                     <StackPanel>
                                         <TextBlock Text="🔒  Protecciones activas" FontWeight="SemiBold" />
-                                        <TextBlock Text="TLS extremo a extremo · consentimiento visible · identidad persistente · archivos con aceptación individual" Style="{StaticResource CaptionText}" Margin="0,7,0,0" />
+                                        <TextBlock Text="TLS extremo a extremo · contraseña o consentimiento · identidad persistente · archivos verificados" Style="{StaticResource CaptionText}" Margin="0,7,0,0" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -214,7 +234,7 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Conexión en tu red" FontWeight="SemiBold" />
-                                    <TextBlock Text="La dirección se encuentra automáticamente. La otra persona debe aceptar la solicitud." Style="{StaticResource CaptionText}" Margin="0,4,0,9" />
+                                    <TextBlock Text="La dirección se encuentra automáticamente. Entra con contraseña o solicita autorización." Style="{StaticResource CaptionText}" Margin="0,4,0,9" />
                                     <WrapPanel>
                                         <Button x:Name="ConnectInternetButton" Visibility="Collapsed" Content="Conectar por Internet" Click="ConnectInternetButton_Click" />
                                         <Button x:Name="ConnectButton" Content="Conectar" Click="ConnectButton_Click" Style="{StaticResource SecondaryButton}" />
@@ -263,14 +283,15 @@
                                     <Button x:Name="RestartRemoteButton" Content="Reiniciar y reconectar" Click="RestartRemoteButton_Click" IsEnabled="False" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
                                 </WrapPanel>
                                 <Grid Margin="2,9,2,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="PerformanceStatusTextBlock" Text="Perfil equilibrado · esperando conexión" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <TextBlock x:Name="PerformanceStatusTextBlock" Grid.ColumnSpan="2" Text="Perfil equilibrado · esperando conexión" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+                                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2">
                                         <TextBlock Text="Rendimiento" VerticalAlignment="Center" Margin="0,0,7,0" />
                                         <ComboBox x:Name="PerformanceModeComboBox" Width="190" DisplayMemberPath="Name" SelectionChanged="PerformanceModeComboBox_SelectionChanged" ToolTip="Ajusta fluidez, calidad y consumo de red" />
                                         <ComboBox x:Name="DisplayComboBox" Width="190" Margin="10,0,0,0" DisplayMemberPath="Name" SelectionChanged="DisplayComboBox_SelectionChanged" IsEnabled="False" ToolTip="Elige el monitor remoto" />
                                         <CheckBox x:Name="MuteAudioCheckBox" Content="Silenciar audio" VerticalAlignment="Center" Margin="12,0,4,0" Checked="MuteAudioCheckBox_Changed" Unchecked="MuteAudioCheckBox_Changed" />
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -328,11 +349,36 @@
                 </Grid>
             </TabItem>
 
-            <TabItem Header="★   GallineroDesk Pro">
+            <TabItem x:Name="WorkspaceTab" Header="Equipos y sesiones">
+              <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                <TextBlock Text="Tu espacio de trabajo" Style="{StaticResource PageTitle}"/>
+                <TextBlock Text="Abre varias computadoras, observa sus pantallas y organiza los equipos de tu red." Style="{StaticResource PageDescription}"/>
+                <WrapPanel Margin="0,0,0,14">
+                  <Button Content="Conectar otro equipo" Click="WorkspaceConnect_Click"/>
+                  <Button Content="Enviar archivo a seleccionados" Click="BatchSendFile_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}"/>
+                  <Button Content="Desconectar seleccionados" Click="BatchDisconnect_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}"/>
+                </WrapPanel>
+                <CheckBox x:Name="GroupControlCheckBox" Content="Replicar teclado y ratón en las sesiones seleccionadas" Margin="0,0,0,14" ToolTip="Las PCs reciben las mismas coordenadas; selecciona solo los equipos que quieres controlar juntos."/>
+                <WrapPanel x:Name="WorkspaceCardsPanel"/>
+                <TextBlock Text="Personas conectadas a este equipo" Style="{StaticResource SectionTitle}" Margin="0,20,0,10"/>
+                <ListBox x:Name="ParticipantsListBox" MinHeight="60" MaxHeight="150" DisplayMemberPath="Name"/>
+                <Button Content="Desconectar participante seleccionado" Click="DisconnectParticipant_Click" HorizontalAlignment="Left" Margin="0,10,0,20" Style="{StaticResource SecondaryButton}"/>
+                <Border Style="{StaticResource CardStyle}"><StackPanel>
+                  <TextBlock Text="Identidad y recepción de archivos" Style="{StaticResource SectionTitle}"/>
+                  <Label Content="Tu nombre en el chat y en el puntero" Margin="0,12,0,0"/><TextBox x:Name="DisplayNameTextBox" MaxLength="60"/>
+                  <Label Content="Carpeta predeterminada para recibir archivos" Margin="0,10,0,0"/><TextBox x:Name="ReceiveDirectoryTextBox"/>
+                  <CheckBox x:Name="AutomaticFilesCheckBox" Content="Recibir archivos sin preguntar durante una sesión con permiso de archivos" Margin="0,12,0,0"/>
+                  <CheckBox x:Name="ShowCursorsCheckBox" Content="Mostrar punteros con los nombres de los participantes" Margin="0,10,0,0"/>
+                  <CheckBox x:Name="CloseToTrayCheckBox" Content="Mantener el acceso disponible al cerrar la ventana" Margin="0,10,0,0"/>
+                  <WrapPanel Margin="0,14,0,0"><Button Content="Guardar preferencias" Click="SaveExperiencePreferences_Click"/><Button Content="Exportar diagnóstico" Click="ExportDiagnostics_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}"/></WrapPanel>
+                </StackPanel></Border>
+              </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="ProTab" Header="Ajustes y seguridad">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
-                        <TextBlock Text="GallineroDesk Pro" Style="{StaticResource PageTitle}" />
-                        <TextBlock Text="Equipos guardados, autorizaciones de un solo uso, acceso desatendido con 2FA, permisos, auditoría, reconexión y actualizaciones verificadas." Style="{StaticResource PageDescription}" />
+                        <TextBlock Text="Preferencias y acceso" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Organiza tus equipos, define una contraseña de conexión y elige los permisos que concede esta computadora." Style="{StaticResource PageDescription}" />
 
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="1.05*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="0.95*" /></Grid.ColumnDefinitions>
@@ -353,9 +399,13 @@
                                             <StackPanel><Label Content="IP o nombre local" /><TextBox x:Name="DeviceHostTextBox" Text="127.0.0.1" /></StackPanel>
                                             <StackPanel Grid.Column="2"><Label Content="Puerto" /><TextBox x:Name="DevicePortTextBox" Text="49152" /></StackPanel>
                                         </Grid>
-                                        <Label Content="Relay preferido" Margin="0,10,0,0" />
-                                        <TextBox x:Name="DeviceRelayTextBox" />
+                                        <Label Content="Relay preferido" Visibility="Collapsed" Margin="0,10,0,0" />
+                                        <TextBox x:Name="DeviceRelayTextBox" Visibility="Collapsed" />
                                         <CheckBox x:Name="DeviceFavoriteCheckBox" Content="Marcar como favorito" Margin="0,12,0,0" />
+                                        <Label Content="Grupo" Margin="0,10,0,0"/><TextBox x:Name="DeviceGroupTextBox" Text="General" MaxLength="60"/>
+                                        <Label Content="Dirección MAC para encender por red (Wake-on-LAN)" Margin="0,10,0,0"/><TextBox x:Name="DeviceMacTextBox" ToolTip="Se recuerda al conectar con una versión compatible. También puedes escribir la MAC manualmente."/>
+                                        <Button Content="Encender equipo en esta red" Click="WakeSelectedDevice_Click" HorizontalAlignment="Left" Margin="0,10,0,0" Style="{StaticResource SecondaryButton}"/>
+                                        <TextBlock Text="Requiere Wake-on-LAN activado en BIOS/UEFI y en el adaptador del equipo apagado, con alimentación y conexión de red." Style="{StaticResource CaptionText}" Margin="0,8,0,0"/>
                                         <WrapPanel Margin="0,14,0,0">
                                             <Button Content="Guardar" Click="SaveDeviceButton_Click" />
                                             <Button Content="Usar para conectar" Click="UseDeviceButton_Click" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}" />
@@ -413,14 +463,15 @@
 
                                 <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="Acceso desatendido con 2FA" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Contraseña de conexión" Style="{StaticResource SectionTitle}" />
                                         <TextBlock Text="La contraseña se deriva con PBKDF2 y el secreto TOTP se cifra con la identidad RSA del equipo." Style="{StaticResource CaptionText}" />
                                         <Label Content="Contraseña nueva (mínimo 10 caracteres)" Margin="0,14,0,0" />
                                         <PasswordBox x:Name="UnattendedPasswordBox" />
+                                        <CheckBox x:Name="RequireTotpCheckBox" Content="Exigir también un código de autenticador (2FA)" Margin="0,10,0,0"/>
                                         <TextBlock x:Name="UnattendedStatusTextBlock" Text="Desactivado" Margin="0,12,0,0" FontWeight="SemiBold" />
                                         <TextBox x:Name="UnattendedEnrollmentTextBox" IsReadOnly="True" TextWrapping="Wrap" MinHeight="76" Margin="0,10,0,0" />
                                         <WrapPanel Margin="0,14,0,0">
-                                            <Button Content="Activar y generar 2FA" Click="EnableUnattendedButton_Click" />
+                                            <Button Content="Guardar contraseña" Click="EnableUnattendedButton_Click" />
                                             <Button Content="Desactivar" Click="DisableUnattendedButton_Click" Margin="8,0,0,0" Style="{StaticResource DangerButton}" />
                                         </WrapPanel>
                                     </StackPanel>
@@ -568,7 +619,7 @@
                                     <TextBlock Text="• Libreta: guarda un alias y el código del equipo. Al conectar se buscará automáticamente en la red local." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Permisos: marca únicamente las funciones que compartirás y pulsa “Guardar permisos”. Se aplican a todas las autorizaciones." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Invitación: elige la duración, pulsa “Crear invitación” y comparte el código del equipo junto con el token. Solo admite una conexión." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="• Acceso desatendido: crea una contraseña de 10 o más caracteres, añade el secreto a tu autenticador y conecta escribiendo contraseña y 2FA en la sección avanzada." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Acceso con contraseña: define una contraseña de 10 o más caracteres en Ajustes y seguridad. El autenticador 2FA es opcional. Al conectarte con la contraseña no se pide aceptación en la otra PC." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Carpetas: pulsa “Enviar carpeta” o arrastra archivos y carpetas sobre la pantalla remota. El receptor siempre elige el destino." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Reinicio: habilita el permiso, configura inicio automático y pulsa “Reiniciar y reconectar”. Se usa una invitación temporal interna durante 10 minutos." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Historial: consulta accesos aceptados, rechazados y finalizados desde la tarjeta de auditoría." TextWrapping="Wrap" Margin="0,8,0,0" />
@@ -705,5 +756,6 @@
                 </StackPanel>
             </Border>
         </Grid>
+    </Grid>
     </Grid>
 </Window>

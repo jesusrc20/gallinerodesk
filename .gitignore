@@ -34,3 +34,6 @@ github-updates.bin
 *.pem
 *.key
 device-identity.json
+# Local privacy draft excluded after Windows protection rejected it.
+src/ReaRemote/PrivacySession.cs
+src/ReaRemote/MainWindow.Privacy.cs

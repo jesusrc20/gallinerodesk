@@ -46,7 +46,7 @@ public partial class MainWindow
                     HostPortTextBox.Text = active.Port.ToString();
                     ApplyStartedHost(string.Join("   ·   ", SessionIdentity.GetLocalIpv4Addresses().Select(address => $"{address}:{active.Port}")));
                     SetHostStartButtons(false);
-                    SetHostBanner(false, "Disponible en esta red", "Comparte tu código. Tú decides si aceptas cada solicitud de acceso.");
+                    SetHostBanner(false, "Disponible en esta red", "Comparte tu código. La contraseña configurada o tu aceptación autorizan el acceso.");
                 }
                 AvailabilityTextBlock.Text = "Disponible en la red local. Nadie puede ver tu pantalla sin tu autorización.";
                 StatusTextBlock.Text = "Disponible en la red local por código.";
@@ -93,6 +93,7 @@ public partial class MainWindow
         var code = string.Concat(value.Where(character => character is not (' ' or '-')));
         if (!LocalDiscovery.ValidCode(code)) { ShowConnectionStatus("Escribe el código de nueve dígitos del otro equipo."); return; }
         if (code == PersistentDeviceIdentity.Code) { ShowConnectionStatus("Ese es tu código. Escribe el código de la otra computadora."); return; }
+        if (!_sessionWindow && !Environment.GetCommandLineArgs().Contains("--local-verify")) { await OpenSessionWindowAsync(code); return; }
         _connectingByCode = true;
         SetViewerConnectButtons(false);
         try
@@ -106,13 +107,16 @@ public partial class MainWindow
                 ShowConnectionStatus("No encontramos ese código. Abre GallineroDesk en la otra PC, comprueba que esté disponible y que ambos equipos estén en la misma red.");
                 return;
             }
-            ShowConnectionStatus("Equipo encontrado. Esperando que la otra persona acepte…");
+            ShowConnectionStatus("Equipo encontrado. Verificando contraseña o solicitando autorización…");
             _viewer.PreferredPerformanceMode = SelectedPerformanceMode;
-            var credentials = ReadViewerCredentials();
+            var credentials = !string.IsNullOrEmpty(QuickConnectionPasswordBox.Password)
+                ? new ConnectionCredentials(UnattendedPassword: QuickConnectionPasswordBox.Password, TotpCode: QuickTotpTextBox.Text.Trim(), RequestedPermissions: SessionPermissions.All)
+                : ReadViewerCredentials();
             var response = await _viewer.ConnectDiscoveredAsync(endpoint, code, credentials, _localConnectionCancellation.Token);
             if (!response.Accepted) { ShowConnectionStatus(response.Message); return; }
             ViewerHostTextBox.Text = endpoint.Address.ToString();
             ViewerPortTextBox.Text = endpoint.Port.ToString();
+            RememberConnectedDevice(code);
             _lastConnectionPlan = new ViewerConnectionPlan(false, null, endpoint.Address.ToString(), endpoint.Port, code, credentials);
             RecordOutgoingHistory(code, "Red local · por código", "Conectado", response.GrantedPermissions);
             NavigationTabs.SelectedItem = ConnectTab;

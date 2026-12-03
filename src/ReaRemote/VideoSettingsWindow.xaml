@@ -1,0 +1,17 @@
+<Window x:Class="ReaRemote.VideoSettingsWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Calidad de vídeo · GallineroDesk" Width="440" Height="620" ResizeMode="NoResize" Background="{StaticResource WindowBrush}" WindowStartupLocation="CenterScreen">
+ <StackPanel Margin="24">
+  <TextBlock Text="Calidad de vídeo" FontSize="22" FontWeight="SemiBold"/>
+  <TextBlock Text="Los ajustes se aplican a esta sesión. La resolución transmitida conserva la proporción de la pantalla." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,18"/>
+  <Label Content="Códec"/><ComboBox x:Name="CodecComboBox" DisplayMemberPath="Name"/>
+  <Label Content="Fotogramas por segundo, objetivo" Margin="0,12,0,0"/><ComboBox x:Name="FpsComboBox"/>
+  <Label Content="Resolución máxima de transmisión" Margin="0,12,0,0"/><ComboBox x:Name="SizeComboBox" DisplayMemberPath="Name"/>
+  <Label Content="Ancho de banda de vídeo, Mbit/s" Margin="0,12,0,0"/><ComboBox x:Name="BitrateComboBox"/>
+  <TextBlock x:Name="VideoStatusTextBlock" Text="La aceleración depende de la gráfica y sus controladores. Si un códec no está disponible se mantiene una alternativa compatible." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,14,0,14"/>
+  <Button x:Name="ApplyVideoButton" Content="Aplicar a esta sesión" Click="Apply_Click" HorizontalAlignment="Right"/>
+  <Button x:Name="PrepareVideoButton" Content="Preparar o verificar motor de vídeo" Click="Prepare_Click" Margin="0,12,0,0" Style="{StaticResource SecondaryButton}"/>
+  <TextBlock Text="Descarga oficial de FFmpeg LGPL (79 MB), una vez por PC. Sin conexión a Internet se conserva vídeo JPEG." FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+ </StackPanel>
+</Window>

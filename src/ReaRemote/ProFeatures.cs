@@ -51,6 +51,18 @@ internal sealed class GallineroDeskSettings
     public bool AvailableOnOpen { get; set; } = true;
     public string UpdateManifestUrl { get; set; } = string.Empty;
     public bool AutomaticUpdates { get; set; } = true;
+    public string DisplayName { get; set; } = Environment.MachineName;
+    public bool AutomaticFileReception { get; set; } = true;
+    public string ReceiveDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "GallineroDesk");
+    public bool CloseToTray { get; set; } = true;
+    public bool ChatNotifications { get; set; } = true;
+    public bool ShowParticipantCursors { get; set; } = true;
+    public bool LockOnLastDisconnect { get; set; }
+    public bool AllowPrivacyControl { get; set; }
+    public int MaximumParticipants { get; set; } = 8;
+    public bool BackgroundStartupConfigured { get; set; }
+    public bool RecoverAfterCrash { get; set; } = true;
+    public VideoSettings Video { get; set; } = new();
     public SessionPermissions DefaultPermissions { get; set; } = new();
 }
 
@@ -85,6 +97,9 @@ internal sealed class DeviceBookEntry
     public int LocalPort { get; set; } = 49152;
     public string RelayUrl { get; set; } = string.Empty;
     public bool Favorite { get; set; }
+    public string Group { get; set; } = "General";
+    public string MacAddress { get; set; } = string.Empty;
+    public string BroadcastAddress { get; set; } = "255.255.255.255";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public override string ToString()
@@ -261,7 +276,8 @@ internal sealed record UnattendedConfiguration(
     string PasswordHash,
     int PasswordIterations,
     string EncryptedTotpSecret,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool RequireTotp = true);
 
 internal static class UnattendedAccessStore
 {
@@ -275,12 +291,21 @@ internal static class UnattendedAccessStore
         {
             lock (Gate)
             {
-                return Load()?.Enabled == true;
+                try { return Load()?.Enabled == true; } catch { return false; }
             }
         }
     }
 
-    public static UnattendedEnrollment Enable(string password)
+    public static bool RequiresTotp { get { lock (Gate) { try { return Load()?.RequireTotp != false; } catch { return true; } } } }
+
+    public static UnattendedEnrollment Enable(string password, bool requireTotp = true)
+    {
+        var (configuration, enrollment) = CreateConfiguration(password, requireTotp);
+        lock (Gate) JsonFile.Save(PathName, configuration);
+        return enrollment;
+    }
+
+    internal static (UnattendedConfiguration Configuration, UnattendedEnrollment Enrollment) CreateConfiguration(string password, bool requireTotp)
     {
         if (string.IsNullOrWhiteSpace(password) || password.Length < 10)
         {
@@ -300,16 +325,14 @@ internal static class UnattendedAccessStore
             Convert.ToBase64String(hash),
             Iterations,
             Convert.ToBase64String(encryptedSecret),
-            DateTimeOffset.UtcNow);
-
-        lock (Gate)
-        {
-            JsonFile.Save(PathName, configuration);
-        }
+            DateTimeOffset.UtcNow,
+            requireTotp);
 
         var label = Uri.EscapeDataString($"GallineroDesk:{PersistentDeviceIdentity.Code}");
         var uri = $"otpauth://totp/{label}?secret={secret}&issuer=GallineroDesk&digits=6&period=30";
-        return new UnattendedEnrollment(secret, uri);
+        CryptographicOperations.ZeroMemory(secretBytes);
+        CryptographicOperations.ZeroMemory(hash);
+        return (configuration, new UnattendedEnrollment(secret, uri));
     }
 
     public static void Disable()
@@ -325,7 +348,15 @@ internal static class UnattendedAccessStore
 
     public static bool Verify(string? password, string? totpCode)
     {
-        if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(totpCode))
+        lock (Gate)
+        {
+            try { return VerifyConfiguration(Load(), password, totpCode); }
+            catch { return false; }
+        }
+    }
+    internal static bool VerifyConfiguration(UnattendedConfiguration? configuration, string? password, string? totpCode)
+    {
+        if (string.IsNullOrEmpty(password))
         {
             return false;
         }
@@ -334,7 +365,6 @@ internal static class UnattendedAccessStore
         {
             try
             {
-                var configuration = Load();
                 if (configuration?.Enabled != true)
                 {
                     return false;
@@ -347,11 +377,14 @@ internal static class UnattendedAccessStore
                 {
                     return false;
                 }
+                if (!configuration.RequireTotp) return true;
+                if (string.IsNullOrWhiteSpace(totpCode)) return false;
 
                 using var certificate = PersistentDeviceIdentity.CreateCertificate();
                 using var rsa = certificate.GetRSAPrivateKey() ?? throw new CryptographicException("La identidad del equipo no contiene la clave privada RSA.");
                 var secret = rsa.Decrypt(Convert.FromBase64String(configuration.EncryptedTotpSecret), RSAEncryptionPadding.OaepSHA256);
-                return TotpCodec.Verify(secret, totpCode.Trim(), DateTimeOffset.UtcNow);
+                try { return TotpCodec.Verify(secret, totpCode.Trim(), DateTimeOffset.UtcNow); }
+                finally { CryptographicOperations.ZeroMemory(secret); }
             }
             catch
             {

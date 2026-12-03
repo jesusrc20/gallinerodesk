@@ -1,57 +1,63 @@
-GALLINERODESK {{VERSION}}
-Conectarse por codigo en la red local
+GALLINERODESK {{VERSION}} · WINDOWS X64 · RED LOCAL
 
-1. Extrae todo el ZIP y ejecuta 1-Instalar-GallineroDesk.msi.
-   Usa el usuario de Windows que utilizara el programa.
-2. Abre GallineroDesk desde su acceso directo en ambas computadoras.
-3. En la PC que quieres controlar, comprueba que diga Disponible en esta red.
-4. En la otra PC, escribe su codigo de nueve digitos y pulsa Conectar.
-5. La persona de la PC remota revisa y acepta la solicitud.
+1. Extrae el ZIP y ejecuta 1-Instalar-GallineroDesk.msi con el usuario
+   de Windows que utilizará el programa.
+2. Abre GallineroDesk en ambas PCs. No necesitas .NET, Git ni cuentas.
+3. Comprueba que la PC remota diga Disponible en esta red.
+4. Escribe su código de nueve dígitos en la otra PC y pulsa Conectar.
+5. La persona remota acepta, o escribes la contraseña que definió en
+   Ajustes y seguridad > Acceso desatendido. Con contraseña válida no
+   necesita aceptar. El código del autenticador solo se pide si activó 2FA.
 
-No necesitas escribir IP ni puerto, crear cuentas o iniciar sesion en GitHub.
-Los dos equipos deben tener esta version o una posterior, estar en la misma
-subred local y permitir la comunicacion entre ellos. Si Windows solicita
-acceso de red para GallineroDesk, autoriza la aplicacion en la red privada
-de confianza donde estan los dos equipos.
+ARCHIVOS, CHAT Y VARIOS EQUIPOS
 
-PAUSAR Y TERMINAR
+Una sesión con permiso de archivos recibe archivos/carpetas sin pedir
+aceptación por cada envío. Explorar archivos permite escoger carpeta de
+destino, enviar, descargar, filtrar, arrastrar entre paneles y usar Ctrl+C/
+Ctrl+V dentro del explorador de GallineroDesk. Transferencias muestra
+progreso, destino, verificación y cancelación. No sobrescribe archivos.
 
-Pausar acceso impide recibir solicitudes hasta que pulses Reanudar acceso.
-Durante una sesion puedes detener el acceso desde la PC que comparte.
-Cerrar el programa tambien cierra el acceso. El programa no se ejecuta
-antes de iniciar sesion en Windows ni controla la pantalla segura/UAC.
+Chat muestra un panel flotante a la derecha y avisos al recibir mensajes.
+El botón Chat muestra u oculta el panel. Equipos y sesiones reúne PCs
+guardadas, grupos, sesiones activas y participantes. Cada usuario puede
+definir el nombre de su puntero. Pueden entrar varios participantes a
+la misma PC; los permisos del anfitrión limitan lo que puede hacer cada uno.
 
-HERRAMIENTAS
+VENTANA CERRADA Y ENCENDIDO
 
-F11: pantalla completa. Esc: volver a la ventana.
-Chat, audio, monitores, archivos y grabacion se encuentran en la sesion.
-Las preferencias y permisos avanzados se conservan en GallineroDesk Pro.
-La otra persona debe autorizar las funciones y aceptar los archivos.
+El programa instalado inicia con tu sesión de Windows y sigue disponible
+en la bandeja al cerrar la ventana. Así recibe solicitudes y mensajes.
+Salir de GallineroDesk, en la bandeja, lo termina completamente.
+Pausar acceso impide nuevas conexiones. Las preferencias permiten cambiar
+la permanencia en bandeja y el inicio con Windows.
 
-ACTUALIZACIONES
+Wake-on-LAN usa la MAC guardada del equipo: necesita soporte y configuración
+en BIOS/UEFI y tarjeta de red. No enciende una PC desconectada de la corriente.
+El programa no recibe conexiones antes de iniciar sesión en Windows ni
+controla UAC, la pantalla de credenciales o equipos sin monitor virtual.
 
-La aplicacion instalada comprueba el canal publico al abrir y cada seis
-horas. Descarga y verifica la nueva version, espera a que no haya sesiones
-activas y se reinicia. Conserva el codigo, preferencias y accesos directos.
-No necesitas Git, GitHub CLI ni una cuenta. Solo Internet para descargar
-actualizaciones. El codigo fuente del proyecto permanece privado.
+VÍDEO Y ACTUALIZACIONES
 
-Descargas y versiones:
+La primera ejecución prepara vídeo acelerado desde el proveedor oficial
+de FFmpeg: descarga de unos 79 MB, una vez por PC, sin iniciar sesión.
+Si no hay Internet, el vídeo JPEG compatible sigue funcionando en la LAN.
+Calidad de vídeo permite preparar/verificar el motor y elegir ajustes.
+H.264/H.265/AV1 y los FPS alcanzados dependen de la GPU, sus controladores
+y la red. F11 abre pantalla completa; Esc permite salir.
+
+Las actualizaciones de GallineroDesk se descargan del canal público al
+abrir y cada seis horas. Se verifican y se aplican cuando no hay sesiones
+activas, conservando código y preferencias. No requieren cuenta de GitHub.
 https://github.com/jesusrc20/gallinerodesk-updates/releases/latest
 
-SI NO ENCUENTRA EL CODIGO
+RED Y SOLUCIÓN DE PROBLEMAS
 
-- Comprueba que no estes escribiendo tu propio codigo.
-- Abre GallineroDesk y reanuda el acceso en la PC remota.
-- Ambos equipos deben compartir la misma subred y poder comunicarse.
-  Una red de invitados, el aislamiento Wi-Fi o una VLAN pueden impedirlo.
-- Comprueba con el administrador el permiso de red de la aplicacion.
-  El descubrimiento utiliza UDP 49151; la sesion utiliza un puerto TCP
-  local elegido automaticamente (habitualmente 49152).
-- No copies device-identity.json ni carpetas de datos entre PCs.
-  Cada equipo conserva su propia identidad y su codigo permanente.
+Las PCs deben compartir subred y poder comunicarse. Redes de invitados,
+aislamiento Wi-Fi o VLAN pueden impedir la búsqueda. Si Windows solicita
+acceso de red, permite GallineroDesk en la red privada de confianza.
+Se usa UDP 49151 y TCP elegido automáticamente, normalmente 49152.
+No copies device-identity.json ni las carpetas de configuración entre PCs.
+No se ofrece conexión remota por Internet en esta versión.
 
-REQUISITOS
-
-Windows 10 u 11 x64. El instalador ya incluye el runtime necesario.
-Por ahora no se ofrece conexion entre redes distintas por Internet.
+Requisitos: Windows 10/11 x64. El instalador incluye el runtime .NET.
+Los diagnósticos se exportan desde Equipos y sesiones.

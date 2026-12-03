@@ -91,7 +91,7 @@ public partial class MainWindow
     private async Task TryApplyPendingUpdateAsync()
     {
         if (_pendingUpdate is not { } pending || _applyingUpdate || _updatesCancellation.IsCancellationRequested) return;
-        if (!UpdateService.CanApply(_viewer.IsConnected || _startingDemo || _connectingByCode || _changingAvailability, _host?.IsBusy == true, _recording is not null,
+        if (!UpdateService.CanApply(_viewer.IsConnected || _startingDemo || _connectingByCode || _changingAvailability || _sessionWindows.Any(w => w._viewer.IsConnected || w._connectingByCode || w._recording is not null), _host?.IsBusy == true, _recording is not null,
                 _reconnectCancellation is { IsCancellationRequested: false })) return;
         if (_host is not null && !_host.TryPauseForUpdate()) return;
         _applyingUpdate = true;

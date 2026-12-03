@@ -18,12 +18,15 @@ $remoteHead = & git -C $projectRoot ls-remote origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or $remoteHead -notmatch "^$commit\s") { throw 'El commit local debe coincidir con main privado.' }
 
 if (-not $SkipBuild) {
-    $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+    $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet10\dotnet.exe'
+    if (-not (Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source }
     if (-not $dotnet) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe' }
     $env:DOTNET_ROOT = Split-Path -Parent $dotnet
     & $dotnet build (Join-Path $projectRoot 'ReaRemote.sln') -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Fallo la compilacion.' }
-    foreach ($suite in @('--local-code','--updates','--demo')) {
+    & $dotnet run --project (Join-Path $projectRoot 'tools\ReaRemote.Smoke\ReaRemote.Smoke.csproj') -c Release --no-build -- --install-video
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el motor oficial para sus pruebas.' }
+    foreach ($suite in @('--local-code','--updates','--demo','--collaboration','--native-video')) {
         & $dotnet run --project (Join-Path $projectRoot 'tools\ReaRemote.Smoke\ReaRemote.Smoke.csproj') -c Release --no-build -- $suite
         if ($LASTEXITCODE -ne 0) { throw "Fallo la prueba $suite." }
     }
