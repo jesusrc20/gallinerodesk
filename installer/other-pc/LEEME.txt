@@ -7,7 +7,7 @@ GALLINERODESK {{VERSION}} · WINDOWS X64 · RED LOCAL
 4. Escribe su código de nueve dígitos en la otra PC y pulsa Conectar.
 5. La persona remota acepta, o escribes la contraseña que definió en
    Ajustes y seguridad > Acceso desatendido. Con contraseña válida no
-   necesita aceptar. El código del autenticador solo se pide si activó 2FA.
+   necesita aceptar. No se pide 2FA.
 
 ARCHIVOS, CHAT Y VARIOS EQUIPOS
 
@@ -18,6 +18,11 @@ Ctrl+V dentro del explorador de GallineroDesk. Transferencias muestra
 progreso, destino, verificación y cancelación. No sobrescribe archivos.
 
 Chat muestra un panel flotante a la derecha y avisos al recibir mensajes.
+Las solicitudes aparecen en una ventana con Aceptar/Rechazar y perfiles
+de permisos. Chat y archivos se activan después de autorizar la conexión.
+Inicio y Equipos y sesiones muestran favoritos y conexiones recientes.
+La estrella añade o quita un favorito. El menú permite copiar código,
+editar, olvidar contraseña y borrar la vista previa local cifrada.
 El botón Chat muestra u oculta el panel. Equipos y sesiones reúne PCs
 guardadas, grupos, sesiones activas y participantes. Cada usuario puede
 definir el nombre de su puntero. Pueden entrar varios participantes a

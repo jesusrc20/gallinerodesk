@@ -111,7 +111,8 @@ internal sealed record HelloRequest(
     SessionPermissions? RequestedPermissions = null,
     PerformanceMode PerformanceMode = PerformanceMode.Balanced,
     int ProtocolVersion = 1,
-    VideoSettings? Video = null);
+    VideoSettings? Video = null,
+    string? ControllerCode = null);
 
 internal sealed record HelloResponse(
     bool Accepted,
@@ -129,13 +130,14 @@ internal sealed record PointerCommand(double X, double Y, PointerAction Action, 
 internal sealed record KeyCommand(int VirtualKey, bool IsDown);
 internal enum DesktopAction { Privacy, PrivacyAndBlockLocalInput, RestoreLocalScreen, Lock }
 internal sealed record DesktopCommandMessage(Guid CommandId, DesktopAction Action);
-internal sealed record ConnectionRequest(string RemoteEndpoint, string ClientName, SessionPermissions? RequestedPermissions = null, CancellationToken CancellationToken = default);
+internal sealed record ConnectionRequest(string RemoteEndpoint, string ClientName, SessionPermissions? RequestedPermissions = null, CancellationToken CancellationToken = default, string? Code = null, string? Fingerprint = null, string PeerId = "");
+internal sealed record ConnectionConsentDecision(bool Accepted, SessionPermissions Permissions);
 internal sealed record AudioFormatInfo(int SampleRate, int BitsPerSample, int Channels, int Encoding, int AverageBytesPerSecond, int BlockAlign);
 internal sealed record FileOffer(Guid TransferId, string FileName, long Length, bool IsDirectoryArchive = false, string? DirectoryName = null, string? DestinationDirectory = null, Guid? DownloadRequestId = null);
 internal sealed record FileDecision(Guid TransferId, bool Accepted, string Message);
 internal sealed record FileComplete(Guid TransferId, long Length, string Sha256);
 internal sealed record FileReceipt(Guid TransferId, bool Success, string Message, string? DestinationPath = null);
-internal sealed record TransferProgress(Guid Id, string Name, long Completed, long Total, string Direction, string State, string? Destination = null, string Peer = "")
+internal sealed record TransferProgress(Guid Id, string Name, long Completed, long Total, string Direction, string State, string? Destination = null, string Peer = "", string PeerId = "")
 {
     public int Percent => (int)Math.Clamp(Completed * 100d / Math.Max(1, Total), 0, 100);
     public bool Active => State is "Preparando" or "Transfiriendo" or "Verificando";
@@ -147,7 +149,7 @@ internal sealed record ChatMessage(string Sender, string Text, DateTimeOffset Se
 {
     [System.Text.Json.Serialization.JsonIgnore] public string DisplayTime => SentAt.LocalDateTime.ToString("HH:mm");
 }
-internal sealed record Participant(string Id, string Name, string Color, bool CanControl);
+internal sealed record Participant(string Id, string Name, string Color, bool CanControl, SessionPermissions? Permissions = null, string? Code = null);
 internal sealed record ParticipantsMessage(IReadOnlyList<Participant> Participants);
 internal sealed record CursorPresenceMessage(string Id, string Name, string Color, double X, double Y, string DisplayId = "all");
 internal sealed record DirectoryRequest(Guid RequestId, string? Path);

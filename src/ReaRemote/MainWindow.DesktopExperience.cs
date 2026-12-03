@@ -35,6 +35,7 @@ public partial class MainWindow
         CloseToTrayCheckBox.IsChecked = _settings.CloseToTray;
         InitializeSavedDevices();
         InitializePrivacyExperience();
+        InitializeConnectionsHub();
         HostSendFileButton.Content = "Enviar archivo a participantes"; HostSendFolderButton.Content = "Enviar carpeta a participantes";
         _viewer.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => UpdateParticipants(message));
         _viewer.CursorMoved += message => Dispatcher.BeginInvoke(() => ShowViewerCursor(message));

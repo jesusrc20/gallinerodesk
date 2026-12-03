@@ -101,6 +101,8 @@ internal sealed class DeviceBookEntry
     public string MacAddress { get; set; } = string.Empty;
     public string BroadcastAddress { get; set; } = "255.255.255.255";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LastConnectedAt { get; set; }
+    public string LastDirection { get; set; } = "Saliente";
 
     public override string ToString()
     {
@@ -298,9 +300,9 @@ internal static class UnattendedAccessStore
 
     public static bool RequiresTotp { get { lock (Gate) { try { return Load()?.RequireTotp != false; } catch { return true; } } } }
 
-    public static UnattendedEnrollment Enable(string password, bool requireTotp = true)
+    public static UnattendedEnrollment Enable(string password, bool requireTotp = false)
     {
-        var (configuration, enrollment) = CreateConfiguration(password, requireTotp);
+        var (configuration, enrollment) = CreateConfiguration(password, false);
         lock (Gate) JsonFile.Save(PathName, configuration);
         return enrollment;
     }
@@ -393,9 +395,13 @@ internal static class UnattendedAccessStore
         }
     }
 
-    private static UnattendedConfiguration? Load() => File.Exists(PathName)
-        ? JsonFile.Load<UnattendedConfiguration?>(PathName, () => null)
-        : null;
+    internal static UnattendedConfiguration PasswordOnly(UnattendedConfiguration configuration) => configuration with { RequireTotp = false };
+    private static UnattendedConfiguration? Load()
+    {
+        var configuration = File.Exists(PathName) ? JsonFile.Load<UnattendedConfiguration?>(PathName, () => null) : null;
+        if (configuration is { RequireTotp: true }) { configuration = PasswordOnly(configuration); JsonFile.Save(PathName, configuration); }
+        return configuration;
+    }
 }
 
 internal static class TotpCodec

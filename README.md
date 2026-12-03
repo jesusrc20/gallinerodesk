@@ -1,6 +1,6 @@
 # GallineroDesk para Windows
 
-Asistencia por código de nueve dígitos en la misma red local. Código fuente privado; [instaladores y actualizaciones públicos](https://github.com/jesusrc20/gallinerodesk-updates/releases/latest), sin cuentas de GitHub para los usuarios. Internet como transporte de sesiones permanece desactivado.
+Asistencia por código de nueve dígitos en la misma red local. Código fuente público; [instaladores y actualizaciones públicos](https://github.com/jesusrc20/gallinerodesk-updates/releases/latest), sin cuentas de GitHub para los usuarios. Internet como transporte de sesiones permanece desactivado.
 
 ## Instalar y conectar
 
@@ -10,7 +10,7 @@ Instala el MSI con el usuario de Windows que utilizará el programa y abre Galli
 2. En la otra PC, escribe ese código y pulsa Conectar.
 3. La persona remota acepta, o introduces la contraseña que ella definió en Ajustes y seguridad → Acceso desatendido. No existe una contraseña predeterminada.
 
-La contraseña requiere al menos diez caracteres. El autenticador TOTP es opcional para nuevas configuraciones; las configuraciones anteriores conservan su requisito de 2FA. Con contraseña válida no se solicita aceptación. Los permisos del anfitrión siempre limitan la sesión. La lista opcional de equipos autorizados añade comprobación de la identidad TLS del controlador.
+La contraseña requiere al menos diez caracteres. No se requiere 2FA; las configuraciones anteriores se migran a contraseña sola conservando su contraseña. Con contraseña válida no se solicita aceptación. Los permisos del anfitrión siempre limitan la sesión. La lista opcional de equipos autorizados añade comprobación de la identidad TLS del controlador.
 
 La aplicación instalada se inicia al iniciar sesión en Windows y permanece en la bandeja al cerrar su ventana. Desde allí recibe conexiones y muestra avisos independientes. «Salir de GallineroDesk» termina el proceso. Se puede desactivar el inicio o la permanencia en la bandeja. Esto funciona después del inicio de sesión; no proporciona acceso a credenciales de Windows ni UAC.
 
@@ -19,6 +19,8 @@ La aplicación instalada se inicia al iniciar sesión en Windows y permanece en 
 - Hasta ocho participantes entrantes por defecto; permisos, archivos y desconexión independientes. Captura de vídeo y audio compartida por perfil.
 - Varias ventanas de control, miniaturas de sesiones activas, equipos guardados, grupos, búsqueda y acciones para equipos seleccionados.
 - Punteros etiquetados con el nombre de cada usuario, chat compartido, panel flotante y alertas a la derecha.
+- Ventana independiente de solicitud con perfiles de permisos, Aceptar/Rechazar y pestañas de actividad, chat y archivos. Las conexiones con contraseña se autorizan directamente y muestran un aviso de conexión activa.
+- Tarjetas de favoritos y conexiones recientes en Inicio y Equipos y sesiones, estrella persistente, menú, fecha, código y disponibilidad comprobada en la LAN. Las vistas previas se guardan solo después de una conexión autorizada, cifradas con DPAPI del usuario; pueden borrarse desde el menú de la tarjeta.
 - Explorador de archivos con dos paneles, filtro, navegación, envío/recepción, arrastre entre paneles y Ctrl+C/Ctrl+V dentro del explorador de GallineroDesk.
 - Recepción automática en sesiones con permiso de archivos. El controlador puede elegir el destino remoto sin pedir aprobación por cada archivo. El acceso usa los permisos del usuario de Windows que ejecuta el anfitrión.
 - Carpetas comprimidas, SHA-256, confirmación de guardado, progreso y cancelación. No sobrescribe archivos existentes. Máximo 4 GiB y 100.000 elementos por carpeta; excluye enlaces/junctions y rechaza rutas ZIP inseguras.
@@ -38,7 +40,7 @@ El descubrimiento utiliza UDP 49151; la sesión TCP prefiere 49152 y elige otro 
 
 La identidad del anfitrión reside en `%PROGRAMDATA%\GallineroDesk\device-identity.json`; preferencias, contactos e identidad del controlador están en `%LOCALAPPDATA%\GallineroDesk`. No copies identidades entre PCs. Las contraseñas recordadas y la clave del controlador se protegen con DPAPI del usuario actual. La confianza del anfitrión se guarda tras una autorización válida; un cambio de huella bloquea el acceso. El emparejamiento de controladores no sustituye contraseña o consentimiento.
 
-Las instalaciones comprueban el canal público al abrir y cada seis horas. Verifican SHA-256 y versión del EXE, aplazan el reemplazo mientras hay sesiones/solicitudes/grabación/reconexión, conservan respaldo y reinician el programa. Los clientes no utilizan tokens ni una sesión de GitHub. Ajustes y seguridad permite comprobar o desactivar las actualizaciones. La fuente permanece privada; el repositorio público solo recibe documentación y paquetes compilados.
+Las instalaciones comprueban el canal público al abrir y cada seis horas. Verifican SHA-256 y versión del EXE, aplazan el reemplazo mientras hay sesiones/solicitudes/grabación/reconexión, conservan respaldo y reinician el programa. Los clientes no utilizan tokens ni una sesión de GitHub. Ajustes y seguridad permite comprobar o desactivar las actualizaciones. El repositorio fuente es público por indicación del propietario. El canal separado gallinerodesk-updates distribuye documentación y paquetes compilados.
 
 ## Desarrollo y publicación
 
@@ -56,7 +58,7 @@ dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --native-video
 
 Las pruebas de red usan loopback. Las de vídeo usan un patrón sintético, incluidos dos observadores, incorporación posterior, pausa, reanudación, cambio de códec y reconexión. La verificación WPF renderiza la interfaz propia, explorador, chat, ajustes y vídeo. No sustituyen pruebas físicas entre computadoras ni el encendido real de otro equipo. La demostración permanece exclusivamente como herramienta de desarrollo; no aparece en la interfaz normal.
 
-Después de incrementar la versión, guardar y subir el commit a `main` privado, `tools/publish-release.ps1` compila, prueba, crea MSI/kit y publica hashes y manifiesto anónimo. Solo el autor autentica para publicar. No incluye claves, datos personales ni código fuente en el repositorio público.
+Después de incrementar la versión, guardar y subir el commit a `main` público, `tools/publish-release.ps1` compila, prueba, crea MSI/kit y publica hashes y manifiesto anónimo. Solo el autor autentica para publicar. El canal separado de actualizaciones recibe paquetes y documentación, sin claves, datos personales ni una copia del árbol fuente.
 
 ## Alcance pendiente
 

@@ -110,7 +110,7 @@ public partial class MainWindow
             ShowConnectionStatus("Equipo encontrado. Verificando contraseña o solicitando autorización…");
             _viewer.PreferredPerformanceMode = SelectedPerformanceMode;
             var credentials = !string.IsNullOrEmpty(QuickConnectionPasswordBox.Password)
-                ? new ConnectionCredentials(UnattendedPassword: QuickConnectionPasswordBox.Password, TotpCode: QuickTotpTextBox.Text.Trim(), RequestedPermissions: SessionPermissions.All)
+                ? new ConnectionCredentials(UnattendedPassword: QuickConnectionPasswordBox.Password, RequestedPermissions: SessionPermissions.All)
                 : ReadViewerCredentials();
             var response = await _viewer.ConnectDiscoveredAsync(endpoint, code, credentials, _localConnectionCancellation.Token);
             if (!response.Accepted) { ShowConnectionStatus(response.Message); return; }

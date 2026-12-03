@@ -28,6 +28,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     internal Action LockDesktop { get; set; } = () => WindowsDesktop.Lock();
     public RemoteHost(IPAddress? bindAddress = null, bool testVideo = false) { _bindAddress = bindAddress ?? IPAddress.Any; _videoHub = new(testVideo); }
     public Func<ConnectionRequest, Task<bool>>? ConsentRequested { get; set; }
+    public Func<ConnectionRequest, Task<ConnectionConsentDecision>>? ConsentDecisionRequested { get; set; }
     public Func<FileOffer, Task<FileReceiveChoice>>? FileOffered { get; set; }
     public Func<string?, bool> InvitationValidator { get; set; } = InvitationStore.TryConsume;
     public Func<string?, string?, bool> UnattendedValidator { get; set; } = UnattendedAccessStore.Verify;
@@ -95,7 +96,7 @@ internal sealed class RemoteHost : IAsyncDisposable
         var connection = new RemoteHostConnection
         {
             PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio,
-            DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested,
+            DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested, ConsentDecisionRequested = ConsentDecisionRequested,
             FileOffered = FileOffered, InvitationValidator = InvitationValidator,
             UnattendedValidator = UnattendedValidator, FrameCache = _frames,
             AudioHub = _audio, Authentication = _authentication, InputState = _input, VideoHub = _videoHub, ClientCertificateAllowed = ClientCertificateAllowed, DesktopCommandRequested = DesktopCommandRequested
@@ -192,6 +193,11 @@ internal sealed class RemoteHost : IAsyncDisposable
     public Task SendClipboardTextAsync(string text) => BroadcastAsync(MessageType.ClipboardText, new ClipboardTextMessage(text), c => c.CurrentPermissions.Clipboard);
     public Task SendFileAsync(string path) => Task.WhenAll(Active.Where(c => c.CurrentPermissions.Files).Select(c => c.SendFileAsync(path)));
     public Task SendDirectoryAsync(string path) => Task.WhenAll(Active.Where(c => c.CurrentPermissions.Files).Select(c => c.SendDirectoryAsync(path)));
+    public Task SendToParticipantAsync(string id, string path)
+    {
+        var peer = Active.FirstOrDefault(c => c.PeerId == id && c.CurrentPermissions.Files) ?? throw new InvalidOperationException("El participante no tiene una sesión activa con permiso de archivos.");
+        return System.IO.Directory.Exists(path) ? peer.SendDirectoryAsync(path) : peer.SendFileAsync(path);
+    }
     public Task CancelTransferAsync(Guid id) => Task.WhenAll(Active.Select(c => c.CancelTransferAsync(id)));
     public Task DisconnectAsync(string id) => _connections.TryGetValue(id, out var connection) ? connection.StopAsync() : Task.CompletedTask;
     public Task EnforceClientTrustAsync() => Task.WhenAll(Active.Where(c => !ClientCertificateAllowed(c.ControllerFingerprint)).Select(c => c.StopAsync()));

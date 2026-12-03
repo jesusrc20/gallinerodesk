@@ -89,6 +89,7 @@ public partial class MainWindow
     }
     private void RefreshWorkspace()
     {
+        RefreshSavedCards();
         WorkspaceCardsPanel.Children.Clear();
         foreach (var window in _sessionWindows.ToArray())
         {

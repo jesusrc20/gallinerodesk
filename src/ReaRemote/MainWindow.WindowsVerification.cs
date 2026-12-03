@@ -8,6 +8,14 @@ public partial class MainWindow
 {
     private async Task VerifyWindowsExperienceAsync(string directory)
     {
+        var requestWindow = CreateConnectionWindow(new("127.0.0.1", "Marcos", SessionPermissions.All, Code: "123456789", Fingerprint: new string('A', 64), PeerId: "verification"));
+        requestWindow.Show(); await Task.Delay(100); SaveVerificationWindow(requestWindow, Path.Combine(directory, "GallineroDesk-ConnectionRequest.png"));
+        RequireDemo(!((System.Windows.Controls.Button)requestWindow.FindName("SendFileButton")).IsEnabled && !((System.Windows.Controls.Button)requestWindow.FindName("SendChatButton")).IsEnabled, "La solicitud permitió archivos/chat antes de aceptar.");
+        ((System.Windows.Controls.ComboBox)requestWindow.FindName("ProfileComboBox")).SelectedIndex = 1;
+        ((System.Windows.Controls.Button)requestWindow.FindName("AcceptButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        var decision = await requestWindow.Answer; RequireDemo(decision.Accepted && decision.Permissions.ViewScreen && !decision.Permissions.ControlInput && !decision.Permissions.Files, "El perfil solo visualizar concedió control o archivos.");
+        requestWindow.SetActive(new("verification", "Marcos", "#2563EB", false, decision.Permissions, "123456789"));
+        SaveVerificationWindow(requestWindow, Path.Combine(directory, "GallineroDesk-ConnectionActive.png")); requestWindow.Close();
         await using var host = new RemoteHost(IPAddress.Loopback, testVideo: true)
         {
             EnableAudio = false, DisplayName = "Equipo de prueba", ClientCertificateAllowed = _ => true,
@@ -21,6 +29,14 @@ public partial class MainWindow
         ApplyConnectedViewer(response, "Prueba local"); NavigationTabs.SelectedItem = ConnectTab;
         for (var i = 0; i < 150 && _nativeBitmap is null; i++) await Task.Delay(50);
         RequireDemo(_nativeBitmap is not null, "El vídeo nativo no llegó a la interfaz WPF.");
+        var previewCode = System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000000, 999999999).ToString();
+        while (File.Exists(Path.Combine(AppDataPaths.LocalData, "previews", previewCode + ".dat"))) previewCode = System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000000, 999999999).ToString();
+        try
+        {
+            var snapshot = _nativeBitmap!.CloneCurrentValue(); snapshot.Freeze(); await RecentPreviewStore.SaveAsync(previewCode, snapshot);
+            var preview = RecentPreviewStore.Read(previewCode); RequireDemo(preview is not null && preview.PixelWidth <= 400 && preview.PixelHeight <= 225, "No guardó y recuperó la miniatura cifrada con el tamaño limitado.");
+        }
+        finally { RecentPreviewStore.Remove(previewCode); }
         UpdateLayout(); SaveDemoView(Path.Combine(directory, "GallineroDesk-Session.png"));
         ToggleFullscreen(); await Task.Delay(100); ShowViewerCursor(new("test", "Jesús", "#2563EB", .4, .3)); UpdateLayout();
         RequireDemo(_viewerCursors.ActualWidth > 600 && _viewerCursorVisuals.Count > 0, "La pantalla completa no mostró los punteros etiquetados.");
@@ -34,6 +50,11 @@ public partial class MainWindow
         for (var i = 0; i < 150 && RemoteImage.Source is null; i++) await Task.Delay(50);
         RequireDemo(RemoteImage.Source is not null, "La reconexión al mismo tamaño dejó la pantalla vacía.");
         await _viewer.DisconnectAsync(); await host.StopAsync();
+        NavigationTabs.SelectedItem = WorkspaceTab;
+        _connectionCards.Children.Clear();
+        var fixtures = new[] { new DeviceBookEntry { Alias = "Marcos", Code = "123456789", Favorite = true, Group = "Soporte", LastConnectedAt = DateTimeOffset.Now }, new DeviceBookEntry { Alias = "Andrés", Code = "234567890", Favorite = true, Group = "Oficina", LastConnectedAt = DateTimeOffset.Now.AddHours(-1) }, new DeviceBookEntry { Alias = "Jesús", Code = "345678901", Group = "Administración", LastConnectedAt = DateTimeOffset.Now.AddDays(-1) } };
+        AddCardSection(_connectionCards, "Favoritos", fixtures.Where(d => d.Favorite).ToArray(), ""); AddCardSection(_connectionCards, "Conexiones recientes", fixtures, "");
+        UpdateLayout(); SaveDemoView(Path.Combine(directory, "GallineroDesk-Recent-Favorites.png")); RefreshSavedCards();
     }
     private static void SaveVerificationWindow(Window window, string path)
     {

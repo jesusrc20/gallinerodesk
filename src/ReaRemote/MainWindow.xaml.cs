@@ -205,7 +205,7 @@ public partial class MainWindow : Window
     {
         var host = new RemoteHost(bindAddress)
         {
-            ConsentRequested = RequestConsentAsync,
+            ConsentDecisionRequested = ShowConnectionRequestAsync,
             DesktopCommandRequested = HandleDesktopCommandAsync,
             FileOffered = PromptForIncomingFileAsync,
             DisplayName = _settings.DisplayName,
@@ -218,7 +218,7 @@ public partial class MainWindow : Window
         host.SessionActivityChanged += Host_SessionActivityChanged;
         host.ClipboardTextReceived += text => Dispatcher.BeginInvoke(() => ApplyRemoteClipboard(text));
         host.ChatReceived += message => Dispatcher.BeginInvoke(() => AppendChat(message));
-        host.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => UpdateParticipants(message));
+        host.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => { ObserveHostParticipants(message); UpdateParticipants(message); });
         host.CursorMoved += message => Dispatcher.BeginInvoke(() => ShowHostCursor(message));
         host.AuditEvent += entry => Dispatcher.BeginInvoke(() =>
         {
@@ -1333,7 +1333,8 @@ public partial class MainWindow : Window
     {
         var invitation = string.IsNullOrWhiteSpace(ViewerInvitationTextBox.Text) ? null : ViewerInvitationTextBox.Text.Trim();
         var password = string.IsNullOrEmpty(ViewerUnattendedPasswordBox.Password) ? null : ViewerUnattendedPasswordBox.Password;
-        var totp = string.IsNullOrWhiteSpace(ViewerTotpTextBox.Text) ? null : ViewerTotpTextBox.Text.Trim();
+        if (password is not null) invitation = null;
+        string? totp = null;
         return new ConnectionCredentials(invitation, password, totp, SessionPermissions.All);
     }
 
@@ -1567,7 +1568,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var requireTotp = RequireTotpCheckBox.IsChecked == true;
+            var requireTotp = false;
             var enrollment = UnattendedAccessStore.Enable(UnattendedPasswordBox.Password, requireTotp);
             UnattendedPasswordBox.Clear();
             UnattendedEnrollmentTextBox.Text = requireTotp ? $"Secreto: {enrollment.Secret}\nURI: {enrollment.OtpAuthUri}" : "Usa esta contraseña junto con el código del equipo. Los permisos definidos arriba siguen aplicándose.";

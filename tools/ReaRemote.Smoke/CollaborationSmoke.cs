@@ -11,6 +11,7 @@ internal static class CollaborationSmoke
         Require(UnattendedAccessStore.VerifyConfiguration(passwordOnly, "prueba-password-segura", null), "La contraseña real cifrada no permite acceso sin TOTP cuando está deshabilitado.");
         Require(!UnattendedAccessStore.VerifyConfiguration(passwordOnly, "contraseña-incorrecta", null), "Aceptó una contraseña incorrecta.");
         Require(!UnattendedAccessStore.VerifyConfiguration(passwordOnly with { RequireTotp = true }, "prueba-password-segura", null), "Una configuración con 2FA aceptó una contraseña sin código.");
+        Require(UnattendedAccessStore.VerifyConfiguration(UnattendedAccessStore.PasswordOnly(passwordOnly with { RequireTotp = true }), "prueba-password-segura", null), "La migración a contraseña sola sigue pidiendo 2FA.");
         Require(System.Text.Json.JsonSerializer.Deserialize<UnattendedConfiguration>("{\"Enabled\":true}")!.RequireTotp, "La migración quitó 2FA de una configuración antigua.");
         var root = Path.Combine(Path.GetTempPath(), "GallineroDesk-Collaboration-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -93,6 +94,18 @@ internal static class CollaborationSmoke
             await UntilAsync(() => !host.IsBusy, "No liberó todas las conexiones.");
             Require(host.TryPauseForUpdate(), "No reservó el anfitrión después de desconectar a todos.");
             await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await using (var policyHost = new RemoteHost(IPAddress.Loopback)
+            {
+                EnableAudio = false, ClientCertificateAllowed = _ => true,
+                DefaultPermissions = new(true, false, false, false, false, true),
+                ConsentDecisionRequested = _ => Task.FromResult(new ConnectionConsentDecision(true, SessionPermissions.All))
+            })
+            {
+                await policyHost.StartAsync(0); await using var restricted = new RemoteViewer();
+                var policyResponse = await restricted.ConnectDiscoveredAsync(new(policyHost.SessionCode, IPAddress.Loopback, policyHost.Port, policyHost.Fingerprint), policyHost.SessionCode, new(RequestedPermissions: new(true, true, true, true, true, false, true)), CancellationToken.None);
+                Require(policyResponse.Accepted && restricted.GrantedPermissions.ViewScreen && !restricted.GrantedPermissions.ControlInput && !restricted.GrantedPermissions.Files && !restricted.GrantedPermissions.Chat, "La nueva vista de consentimiento pudo superar los permisos solicitados o los límites del anfitrión.");
+                await restricted.DisconnectAsync();
+            }
             var packet = WakeOnLan.CreatePacket("12:34:56:78:9A:BC");
             Require(packet.Length == 102 && packet.Take(6).All(b => b == 255) && packet.Skip(6).Take(6).SequenceEqual(Convert.FromHexString("123456789ABC")), "El paquete Wake-on-LAN no es válido.");
             var throttle = new AuthenticationThrottle();

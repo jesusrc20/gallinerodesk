@@ -63,9 +63,9 @@ if (-not $token) { throw 'Falta la sesion del autor para publicar en GitHub.' }
 $headers = @{Authorization="Bearer $token";Accept='application/vnd.github+json';'User-Agent'="GallineroDesk-Publisher/$version";'X-GitHub-Api-Version'='2026-03-10'}
 $source = Invoke-RestMethod -Uri "https://api.github.com/repos/$sourceRepository" -Headers $headers
 $public = Invoke-RestMethod -Uri "https://api.github.com/repos/$publicRepository" -Headers $headers
-if (-not $source.private -or $public.private) { throw 'El codigo debe permanecer privado y el canal de binarios debe ser publico.' }
+if ($source.private -or $public.private) { throw 'Por indicacion del propietario, el repositorio fuente y el canal de actualizaciones deben ser publicos.' }
 $notes = if ($NotesFile) { Get-Content -LiteralPath $NotesFile -Raw } else {
-    "GallineroDesk $version para Windows x64.`n`nConexion por codigo en la red local, con autorizacion. Actualizaciones automaticas sin cuentas. No se ofrece conexion por Internet en esta version.`n`nDescarga el MSI o el kit, instala y abre el programa en ambos equipos. Escribe el codigo del otro equipo y pulsa Conectar.`n`nNo requiere .NET, Git ni GitHub CLI. El codigo fuente permanece privado.`n`nOrigen del ejecutable: commit $commit. SHA-256: $hash"
+    "GallineroDesk $version para Windows x64.`n`nConexion por codigo en la red local, con autorizacion. Actualizaciones automaticas sin cuentas. No se ofrece conexion por Internet en esta version.`n`nDescarga el MSI o el kit, instala y abre el programa en ambos equipos. Escribe el codigo del otro equipo y pulsa Conectar.`n`nNo requiere .NET, Git ni GitHub CLI. El codigo fuente es publico por indicacion del propietario.`n`nOrigen del ejecutable: commit $commit. SHA-256: $hash"
 }
 
 function Publish-Packages([string]$Repository, [bool]$IsPublic) {

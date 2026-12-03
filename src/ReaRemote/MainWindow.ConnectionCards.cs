@@ -1,0 +1,112 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Button = System.Windows.Controls.Button;
+using Brushes = System.Windows.Media.Brushes;
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
+using Image = System.Windows.Controls.Image;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
+namespace ReaRemote;
+public partial class MainWindow
+{
+    private readonly StackPanel _connectionCards = new();
+    private readonly StackPanel _homeConnectionCards = new() { Margin = new Thickness(0, 22, 0, 0) };
+    private readonly Dictionary<string, bool> _reachableDevices = new();
+    private bool _checkingDevicePresence;
+    private readonly HashSet<string> _allCardSections = [];
+    private long _lastThumbnailTime;
+    private bool _savingThumbnail;
+    private async void SaveRecentThumbnail(ImageSource image)
+    {
+        if (_savingThumbnail || !_viewer.IsConnected || _viewer.IsDemo || Environment.TickCount64 - _lastThumbnailTime < 30_000 || image is not BitmapSource bitmap || !LocalDiscovery.ValidCode(ViewerCodeTextBox.Text)) return;
+        _lastThumbnailTime = Environment.TickCount64; _savingThumbnail = true;
+        try
+        {
+            var snapshot = bitmap.CloneCurrentValue(); snapshot.Freeze(); var code = ViewerCodeTextBox.Text;
+            await RecentPreviewStore.SaveAsync(code, snapshot); (_workspaceOwner ?? this).RefreshSavedCards();
+        }
+        catch (Exception error) { StatusTextBlock.Text = "No se guardó la vista previa: " + error.Message; }
+        finally { _savingThumbnail = false; }
+    }
+    private void RefreshConnectionCards()
+    {
+        _connectionCards.Children.Clear(); _homeConnectionCards.Children.Clear(); var query = _deviceFilter.Text.Trim();
+        var all = DeviceBookStore.Load().ToArray();
+        var history = ConnectionHistoryStore.Load().Where(h => h.Direction == "Saliente" && h.Result == "Conectado" && LocalDiscovery.ValidCode(h.Peer)).GroupBy(h => h.Peer).ToDictionary(g => g.Key, g => g.Max(h => h.OccurredAt));
+        foreach (var entry in all) if (entry.LastConnectedAt is null && history.TryGetValue(entry.Code, out var when)) entry.LastConnectedAt = when;
+        var entries = all.Where(d => string.IsNullOrEmpty(query) || $"{d.Alias} {d.Code} {d.Group}".Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        foreach (var target in new[] { _connectionCards, _homeConnectionCards })
+        {
+            var source = ReferenceEquals(target, _homeConnectionCards) ? all : entries;
+            AddCardSection(target, "Favoritos", source.Where(d => d.Favorite).OrderBy(d => d.Alias).ToArray(), "Marca la estrella de un equipo para tenerlo siempre a mano.");
+            AddCardSection(target, "Conexiones recientes", source.Where(d => d.LastConnectedAt is not null).OrderByDescending(d => d.LastConnectedAt).ToArray(), "Aquí aparecerán las conexiones autorizadas que realices o recibas.");
+        }
+        AddCardSection(_connectionCards, "Todos los equipos guardados", entries.OrderByDescending(d => d.Favorite).ThenBy(d => d.Group).ThenBy(d => d.Alias).ToArray(), "Añade un equipo en Ajustes y seguridad o conecta con su código.");
+    }
+    private void AddCardSection(StackPanel target, string title, DeviceBookEntry[] entries, string empty)
+    {
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var more = new Button { Content = _allCardSections.Contains(title) ? "Mostrar menos" : $"Mostrar todas ({entries.Length})", Style = (Style)FindResource("SubtleButton"), Visibility = entries.Length > 6 ? Visibility.Visible : Visibility.Collapsed };
+        DockPanel.SetDock(more, Dock.Right); header.Children.Add(more); more.Click += (_, _) => { if (!_allCardSections.Add(title)) _allCardSections.Remove(title); RefreshSavedCards(); };
+        header.Children.Add(new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }); target.Children.Add(header);
+        var cards = new WrapPanel { Margin = new Thickness(0, 0, 0, 22) }; target.Children.Add(cards);
+        foreach (var entry in entries.Take(_allCardSections.Contains(title) ? 100 : 6)) cards.Children.Add(CreateDeviceCard(entry));
+        if (entries.Length == 0) cards.Children.Add(new TextBlock { Text = empty, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap, MaxWidth = 650, Margin = new Thickness(0, 4, 0, 14) });
+    }
+    private FrameworkElement CreateDeviceCard(DeviceBookEntry entry)
+    {
+        var active = _sessionWindows.Any(w => w.ViewerCodeTextBox.Text == entry.Code && w._viewer.IsConnected) || _host?.Participants.Any(p => p.Code == entry.Code) == true;
+        var available = active || _reachableDevices.GetValueOrDefault(entry.Code);
+        var root = new Grid { Background = new LinearGradientBrush(Color.FromRgb(33, 49, 99), Color.FromRgb(42, 91, 119), 35), Clip = new RectangleGeometry(new Rect(0, 0, 244, 170), 10, 10) };
+        if (RecentPreviewStore.Read(entry.Code) is { } preview) root.Children.Add(new Image { Source = preview, Stretch = Stretch.UniformToFill });
+        root.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(40, 0, 0, 0), Color.FromArgb(220, 9, 20, 38), 90) });
+        var open = new Button { Style = (Style)FindResource("DeviceCardButton"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(14), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = "Conectar a " + entry.Alias };
+        var body = new Grid(); body.RowDefinitions.Add(new() { Height = GridLength.Auto }); body.RowDefinitions.Add(new()); body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        var name = new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Alias) ? entry.Code : entry.Alias, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 30, 0) }; body.Children.Add(name);
+        var group = new TextBlock { Text = entry.Group, Foreground = Brushes.WhiteSmoke, FontSize = 11, Opacity = .8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 5, 0, 0) }; Grid.SetRow(group, 1); body.Children.Add(group);
+        var footer = new StackPanel();
+        footer.Children.Add(new TextBlock { Text = active ? "Conectado ahora" : entry.LastConnectedAt is { } date ? $"{entry.LastDirection} · {date.ToLocalTime():dd/MM HH:mm}" : "Windows · Guardado", Foreground = Brushes.WhiteSmoke, FontSize = 11, Margin = new Thickness(0, 0, 0, 5) });
+        footer.Children.Add(new TextBlock { Text = ConnectionRequestWindow.FormatCode(entry.Code), Foreground = Brushes.White, FontSize = 16, FontWeight = FontWeights.SemiBold }); Grid.SetRow(footer, 2); body.Children.Add(footer); open.Content = body; root.Children.Add(open);
+        open.Click += async (_, _) => { QuickConnectionPasswordBox.Clear(); ViewerUnattendedPasswordBox.Clear(); await OpenSessionWindowAsync(entry.Code); };
+        var status = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = available ? Brushes.LimeGreen : Brushes.SlateGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 42, 0, 0), ToolTip = active ? "Hay una sesión activa" : available ? "Disponible en esta red" : _reachableDevices.ContainsKey(entry.Code) ? "No respondió a la última búsqueda en la red" : "Disponibilidad sin comprobar" }; root.Children.Add(status);
+        var favorite = new Button { Width = 30, MinWidth = 0, Height = 30, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 8, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = entry.Favorite ? "Quitar de favoritos" : "Añadir a favoritos" };
+        favorite.Content = new System.Windows.Shapes.Path { Data = Geometry.Parse("M10,1 L12.8,7 L19.5,7.8 L14.5,12.4 L16,19 L10,15.7 L4,19 L5.5,12.4 L.5,7.8 L7.2,7 Z"), Width = 18, Height = 18, Stretch = Stretch.Uniform, Stroke = Brushes.White, StrokeThickness = 1.3, Fill = entry.Favorite ? Brushes.Gold : Brushes.Transparent };
+        favorite.Click += (_, _) => { entry.Favorite = !entry.Favorite; DeviceBookStore.Upsert(entry); RefreshDeviceBook(); }; root.Children.Add(favorite);
+        var menuButton = new Button { Content = "···", FontSize = 19, Width = 30, MinWidth = 0, Height = 30, Padding = new Thickness(0), Background = Brushes.Transparent, Foreground = Brushes.White, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 7, 7), ToolTip = "Opciones del equipo" }; root.Children.Add(menuButton);
+        menuButton.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = menuButton };
+            void Add(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); menu.Items.Add(item); }
+            Add("Copiar código", () => System.Windows.Clipboard.SetText(entry.Code));
+            Add("Editar equipo", () => { NavigationTabs.SelectedItem = ProTab; DeviceBookListBox.SelectedItem = (DeviceBookListBox.ItemsSource as IEnumerable<DeviceBookEntry>)?.FirstOrDefault(d => d.Id == entry.Id); });
+            if (!string.IsNullOrWhiteSpace(entry.MacAddress)) Add("Encender por Wake-on-LAN", async () => { try { await WakeOnLan.SendAsync(entry.MacAddress, entry.BroadcastAddress); ToastWindow.Notify("Señal enviada", "Wake-on-LAN debe estar configurado en el equipo."); } catch (Exception error) { ToastWindow.Notify("No se pudo encender", error.Message, error: true); } });
+            Add("Olvidar contraseña", () => { ConnectionSecretStore.Remove(entry.Code); ToastWindow.Notify("Contraseña olvidada", "Se pedirá en la próxima conexión."); });
+            Add("Borrar vista previa", () => { RecentPreviewStore.Remove(entry.Code); RefreshSavedCards(); });
+            menu.IsOpen = true;
+        };
+        return new Border { Width = 244, Height = 170, CornerRadius = new CornerRadius(10), ClipToBounds = true, Margin = new Thickness(0, 0, 12, 12), Child = root };
+    }
+    private async Task RefreshDevicePresenceAsync()
+    {
+        if (_checkingDevicePresence || _sessionWindow || !IsVisible || WindowState == WindowState.Minimized || Environment.GetCommandLineArgs().Any(a => a.EndsWith("-verify", StringComparison.Ordinal))) return;
+        _checkingDevicePresence = true;
+        try
+        {
+            using var limit = new SemaphoreSlim(4);
+            await Task.WhenAll(DeviceBookStore.Load().Where(d => d.Code != PersistentDeviceIdentity.Code).Take(32).Select(async entry =>
+            {
+                await limit.WaitAsync(_localConnectionCancellation.Token);
+                try { _reachableDevices[entry.Code] = await LocalDiscovery.FindAsync(entry.Code, _localConnectionCancellation.Token, timeout: TimeSpan.FromMilliseconds(700)) is not null; }
+                finally { limit.Release(); }
+            }));
+            RefreshSavedCards();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { StatusTextBlock.Text = "No se pudo comprobar la disponibilidad: " + error.Message; }
+        finally { _checkingDevicePresence = false; }
+    }
+}

@@ -325,7 +325,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
                     credentials?.UnattendedPassword,
                     credentials?.TotpCode,
                     credentials?.RequestedPermissions ?? SessionPermissions.All,
-                    PreferredPerformanceMode, 2, videoSettings), timeoutToken);
+                    PreferredPerformanceMode, 2, videoSettings, PersistentDeviceIdentity.Code), timeoutToken);
             var responseMessage = await RemoteProtocol.ReadAsync(stream, timeoutToken);
             if (responseMessage is null || responseMessage.Type != MessageType.HelloResponse)
             {

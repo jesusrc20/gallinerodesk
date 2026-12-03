@@ -19,6 +19,7 @@ public partial class MainWindow
             UpdateLayout();
             RequireDemo(QuickConnectButton.IsVisible && QuickConnectCodeTextBox.IsVisible && SessionCodeTextBox.IsVisible, "No se mostró la pantalla por código.");
             RequireDemo(!StartInternetHostButton.IsVisible && RelayAccountTab.Visibility == Visibility.Collapsed, "La interfaz sigue ofreciendo Internet.");
+            RequireDemo(!QuickTotpTextBox.IsVisible && !ViewerTotpTextBox.IsVisible && !RequireTotpCheckBox.IsVisible, "La interfaz sigue pidiendo 2FA.");
             await SetAvailabilityAsync(true, persist: false);
             RequireDemo(_host?.IsRunning == true && _localDiscovery is not null, "No se activó la disponibilidad local.");
             await ConnectByCodeAsync(PersistentDeviceIdentity.Code);

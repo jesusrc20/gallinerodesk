@@ -29,11 +29,13 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
     public string PeerId { get; set; } = Guid.NewGuid().ToString("N");
     public string HostName { get; set; } = Environment.MachineName;
     public string PeerName { get; private set; } = "Participante";
-    public Participant Participant => new(PeerId, PeerName, CursorColors.For(PeerId), CurrentPermissions.ControlInput);
+    public Participant Participant => new(PeerId, PeerName, CursorColors.For(PeerId), CurrentPermissions.ControlInput, CurrentPermissions, _controllerCode);
     public SharedFrameCache FrameCache { get; set; } = new();
     public SharedAudioHub AudioHub { get; set; } = new();
     public AuthenticationThrottle Authentication { get; set; } = new();
     public SharedInputState InputState { get; set; } = new();
+    public Func<ConnectionRequest, Task<ConnectionConsentDecision>>? ConsentDecisionRequested { get; set; }
+    private string? _controllerCode;
     public Func<string, DesktopCommandMessage, Task<SystemCommandResponse>>? DesktopCommandRequested { get; set; }
     public NativeVideoHub VideoHub { get; set; } = new();
     private VideoSettings _videoSettings = new(VideoCodec.Jpeg);
@@ -407,6 +409,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         var hello = RemoteProtocol.ReadJson<HelloRequest>(helloMessage);
         _videoSettings = hello.Video?.Validated() ?? new(VideoCodec.Jpeg);
         var clientName = SanitizeClientName(hello.ClientName);
+        _controllerCode = LocalDiscovery.ValidCode(hello.ControllerCode) ? hello.ControllerCode : null;
         PeerName = clientName;
         if (!CodesMatch(hello.Code, _identity!.Code))
         {
@@ -434,12 +437,18 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
             approved = Authentication.CanAttempt(endpoint) && await Task.Run(() => UnattendedValidator(hello.UnattendedPassword, hello.TotpCode), serverCancellation).ConfigureAwait(false);
             Authentication.Record(endpoint, approved);
             authorizationMethod = "contraseña de conexión";
-            rejectionMessage = "No se pudo autorizar la conexión. Revisa la contraseña y el código 2FA, si está activado, o espera un minuto tras varios intentos.";
+            rejectionMessage = "No se pudo autorizar la conexión. Revisa la contraseña o espera un minuto tras varios intentos.";
         }
         else
         {
             StatusChanged?.Invoke($"{clientName} ({endpoint}) solicita acceso.");
-            approved = ConsentRequested is not null && await ConsentRequested(new ConnectionRequest(endpoint, clientName, requestedPermissions, handshakeTimeout.Token)).WaitAsync(handshakeTimeout.Token).ConfigureAwait(false);
+            var request = new ConnectionRequest(endpoint, clientName, grantedPermissions, handshakeTimeout.Token, _controllerCode, ControllerFingerprint, PeerId);
+            if (ConsentDecisionRequested is not null)
+            {
+                var decision = await ConsentDecisionRequested(request).WaitAsync(handshakeTimeout.Token).ConfigureAwait(false);
+                approved = decision.Accepted; grantedPermissions = grantedPermissions.Intersect(decision.Permissions);
+            }
+            else approved = ConsentRequested is not null && await ConsentRequested(request).WaitAsync(handshakeTimeout.Token).ConfigureAwait(false);
             rejectionMessage = "El usuario del equipo remoto rechazó la solicitud.";
         }
 
@@ -471,7 +480,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
                 : Task.FromResult(new FileReceiveChoice(false, null, "La sesión no tiene permiso para transferir archivos."))
         };
         transfers.StatusChanged += message => StatusChanged?.Invoke(message);
-        transfers.ProgressChanged += progress => TransferProgressChanged?.Invoke(progress with { Peer = PeerName });
+        transfers.ProgressChanged += progress => TransferProgressChanged?.Invoke(progress with { Peer = PeerName, PeerId = PeerId });
         transfers.FileSaved += path => FileSaved?.Invoke(path);
         lock (_stateGate)
         {

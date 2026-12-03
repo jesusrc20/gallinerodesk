@@ -6,6 +6,9 @@
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" PreviewKeyDown="MainWindow_PreviewKeyDown">
     <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False" /></shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <Style x:Key="DeviceCardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.87"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#305080D0"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="SidebarTabItem" TargetType="TabItem">
             <Setter Property="Foreground" Value="#57564F" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
@@ -464,7 +467,7 @@
                                 <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
                                     <StackPanel>
                                         <TextBlock Text="Contraseña de conexión" Style="{StaticResource SectionTitle}" />
-                                        <TextBlock Text="La contraseña se deriva con PBKDF2 y el secreto TOTP se cifra con la identidad RSA del equipo." Style="{StaticResource CaptionText}" />
+                                        <TextBlock Text="Conecta con el código del equipo y esta contraseña, sin 2FA ni aceptación adicional. La contraseña se protege con PBKDF2." Style="{StaticResource CaptionText}" />
                                         <Label Content="Contraseña nueva (mínimo 10 caracteres)" Margin="0,14,0,0" />
                                         <PasswordBox x:Name="UnattendedPasswordBox" />
                                         <CheckBox x:Name="RequireTotpCheckBox" Content="Exigir también un código de autenticador (2FA)" Margin="0,10,0,0"/>
@@ -619,7 +622,7 @@
                                     <TextBlock Text="• Libreta: guarda un alias y el código del equipo. Al conectar se buscará automáticamente en la red local." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Permisos: marca únicamente las funciones que compartirás y pulsa “Guardar permisos”. Se aplican a todas las autorizaciones." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Invitación: elige la duración, pulsa “Crear invitación” y comparte el código del equipo junto con el token. Solo admite una conexión." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="• Acceso con contraseña: define una contraseña de 10 o más caracteres en Ajustes y seguridad. El autenticador 2FA es opcional. Al conectarte con la contraseña no se pide aceptación en la otra PC." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Acceso con contraseña: define una contraseña de 10 o más caracteres en Ajustes y seguridad. Solo necesitas el código del equipo y esa contraseña, sin 2FA ni aceptación en la otra PC." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Carpetas: pulsa “Enviar carpeta” o arrastra archivos y carpetas sobre la pantalla remota. El receptor siempre elige el destino." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Reinicio: habilita el permiso, configura inicio automático y pulsa “Reiniciar y reconectar”. Se usa una invitación temporal interna durante 10 minutos." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Historial: consulta accesos aceptados, rechazados y finalizados desde la tarjeta de auditoría." TextWrapping="Wrap" Margin="0,8,0,0" />
