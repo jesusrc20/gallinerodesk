@@ -16,7 +16,8 @@ internal sealed class SharedInputState
             if (command.IsDown)
             {
                 var alreadyPressed = _keys.Values.Any(keys => keys.Contains(command.VirtualKey));
-                if (held.Add(command.VirtualKey) && !alreadyPressed) _apply(command);
+                var firstForPeer = held.Add(command.VirtualKey);
+                if (!firstForPeer || !alreadyPressed) _apply(command);
             }
             else if (held.Remove(command.VirtualKey) && !_keys.Values.Any(keys => keys.Contains(command.VirtualKey))) _apply(command);
         }

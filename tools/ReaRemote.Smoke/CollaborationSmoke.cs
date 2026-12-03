@@ -115,6 +115,8 @@ internal static class CollaborationSmoke
             input.Apply("Jesús", new(17, true)); input.Apply("Marcos", new(17, true)); input.Apply("Jesús", new(17, false));
             Require(applied.Count == 1 && applied[0].IsDown, "Un usuario liberó una tecla que el otro aún mantiene.");
             input.Release("Marcos"); Require(applied.Count == 2 && !applied[1].IsDown, "Quedó una tecla pulsada tras desconectar.");
+            applied.Clear(); input.Apply("Jesús", new(39, true)); input.Apply("Jesús", new(39, true)); input.Apply("Jesús", new(39, false));
+            Require(applied.Count == 3 && applied[0].IsDown && applied[1].IsDown && !applied[2].IsDown, "Mantener una tecla pulsada no repitió la entrada remota.");
             Console.WriteLine("OK COLLABORATION: dos participantes TLS, contraseña sin aceptación, permisos independientes, chat compartido, punteros identificados, explorador remoto, archivo/carpeta y descarga sin confirmación, desconexión aislada, actualización reservada, límite de contraseñas y paquete Wake-on-LAN.");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
