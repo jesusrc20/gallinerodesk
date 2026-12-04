@@ -107,14 +107,14 @@ public partial class MainWindow
             QuickConnectCodeTextBox.Text = code;
             ShowConnectionStatus("Buscando el equipo en la red local…");
             var endpoint = _selectedDiscoveredEndpoint is { } selected && selected.Code == code ? selected : await LocalDiscovery.FindAsync(code, _localConnectionCancellation.Token);
-            if (endpoint is null && DeviceBookStore.Load().FirstOrDefault(d => d.Code == code) is { } saved && System.Net.IPAddress.TryParse(saved.LocalHost, out var savedAddress) && LocalDiscovery.IsLocalAddress(savedAddress) && TrustedDeviceStore.GetFingerprint(code) is { } pinned)
+            if (endpoint is null && DeviceBookStore.Load().FirstOrDefault(d => d.Code == code) is { } saved && System.Net.IPAddress.TryParse(saved.LocalHost, out var savedAddress) && (LocalDiscovery.IsLocalAddress(savedAddress) || LocalDiscovery.IsPrivateAddress(savedAddress)) && TrustedDeviceStore.GetFingerprint(code) is { } pinned)
             {
                 endpoint = new(code, savedAddress, saved.LocalPort, pinned, saved.Alias);
                 ShowConnectionStatus("La búsqueda no respondió. Intentando la última dirección local con la identidad verificada…");
             }
             if (endpoint is null)
             {
-                ShowConnectionStatus("El equipo no respondió al descubrimiento. Revisa en esa PC: acceso activo, versión actualizada, red privada y permisos del firewall. Las VLAN o el aislamiento Wi-Fi también pueden impedir encontrarlo. Usa Revisar disponibilidad de red para ver el diagnóstico.");
+                ShowConnectionStatus("No se encontró el equipo. Comprueba que esté activo y actualizado. Si usas Wi-Fi compartido, actualiza también GallineroDesk en la PC que comparte la conexión. Usa Revisar disponibilidad de red para comprobar acceso y firewall.");
                 return;
             }
             ShowConnectionStatus("Equipo encontrado. Verificando contraseña o solicitando autorización…");

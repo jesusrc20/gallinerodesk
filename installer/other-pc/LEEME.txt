@@ -10,7 +10,7 @@ GALLINERODESK {{VERSION}} · WINDOWS X64 · RED LOCAL
    Ajustes y seguridad > Acceso desatendido. Con contraseña válida no
    necesita aceptar. No se pide 2FA.
 
-Actualiza ambas PCs a 0.14 o posterior. La lista busca equipos sin conocer
+Actualiza ambas PCs a 0.14.2 o posterior. La lista busca equipos sin conocer
 su código, se renueva cada 15 segundos y tiene un botón Actualizar.
 Los equipos que dejan de responder desaparecen en unos 45 segundos.
 La estrella permite guardar un favorito. No se accede a una pantalla
@@ -93,8 +93,17 @@ limita las reglas a esta aplicación y la subred local. No desactiva el
 firewall ni abre puertos del router. Las tarjetas avisan si hay respuesta
 al descubrimiento pero la conexión TCP necesita revisión.
 
-Las PCs deben compartir subred y poder comunicarse. Redes de invitados,
-aislamiento Wi-Fi o VLAN pueden impedir la búsqueda. Si Windows solicita
+Con Wi-Fi compartido, actualiza también GallineroDesk en la PC que comparte
+la conexión y mantenlo activo, incluso en la bandeja. Comparte automáticamente
+los equipos detectados entre sus conexiones locales, sin cuentas ni ajustes.
+Las tarjetas muestran Red compartida cuando se encuentran por esa vía.
+La pantalla y los archivos viajan directamente entre los equipos; no hay un
+relay de sesiones. Las PCs necesitan una ruta TCP permitida entre ellas.
+El descubrimiento usa una caché breve y un solo salto, sin barridos de IP.
+Redes de invitados, aislamiento Wi-Fi o VLAN pueden impedir la conexión.
+Compartir Internet no garantiza acceso en ambos sentidos; las conexiones
+entrantes a la laptop pueden quedar limitadas por el NAT del punto de acceso.
+Si Windows solicita
 acceso de red, permite GallineroDesk en la red privada de confianza.
 Se usa UDP 49151 y TCP elegido automáticamente, normalmente 49152.
 No copies device-identity.json ni las carpetas de configuración entre PCs.
