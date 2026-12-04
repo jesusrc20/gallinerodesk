@@ -41,7 +41,7 @@
         <Style x:Key="SidebarTabs" TargetType="TabControl">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="TabStripPlacement" Value="Left" />
+            <Setter Property="TabStripPlacement" Value="Top" />
             <Setter Property="ItemsPanel">
                 <Setter.Value>
                     <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
@@ -51,20 +51,12 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TabControl">
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="236" />
-                                <ColumnDefinition Width="1" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" />
-                            <ItemsPresenter Grid.Column="0" Margin="13,126,13,105" VerticalAlignment="Top" />
-                            <Border Grid.Column="1" Background="{StaticResource CardBorderBrush}" />
-                            <Border Grid.Column="2" Background="{StaticResource WindowBrush}">
+                            <Border Background="{StaticResource WindowBrush}">
                                 <ContentPresenter x:Name="PART_SelectedContentHost"
                                                   Content="{TemplateBinding SelectedContent}"
                                                   ContentTemplate="{TemplateBinding SelectedContentTemplate}"
                                                   ContentStringFormat="{TemplateBinding SelectedContentStringFormat}"
-                                                  Margin="34,28,34,62" />
+                                                  Margin="24,20,24,48" />
                             </Border>
                         </Grid>
                     </ControlTemplate>
@@ -78,7 +70,11 @@
       <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
         <DockPanel LastChildFill="True">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button x:Name="NetworkStatusButton" Content="Revisando red…" Click="NetworkStatus_Click" ToolTip="Estado y diagnóstico de recepción" Style="{StaticResource SubtleButton}" Margin="0,4,8,4" />
+            <Button x:Name="AddressBookButton" Content="Libreta" Click="AddressBook_Click" Style="{StaticResource SubtleButton}" Margin="0,4,4,4" />
+            <Button x:Name="PermissionsButton" Content="Permisos" Click="Permissions_Click" Style="{StaticResource SubtleButton}" Margin="0,4,4,4" />
             <Button Content="Chat" Click="ToggleFloatingChat_Click" ToolTip="Mostrar u ocultar el chat flotante" Style="{StaticResource SubtleButton}" Margin="0,4,12,4" />
+            <Button x:Name="ActionsButton" Content="Acciones ▾" Click="Actions_Click" Style="{StaticResource SubtleButton}" Margin="0,4,12,4" />
             <Button x:Name="MinimizeWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="MinimizeWindow_Click" ToolTip="Minimizar" AutomationProperties.Name="Minimizar ventana"><Canvas Width="12" Height="12"><Path Data="M0,6 L12,6" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
             <Button x:Name="MaximizeWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="MaximizeWindow_Click" ToolTip="Maximizar o restaurar" AutomationProperties.Name="Maximizar o restaurar ventana"><Canvas Width="12" Height="12"><Path x:Name="MaximizeWindowIcon" Data="M1,1 L11,1 L11,11 L1,11 Z" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
             <Button x:Name="CloseWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="CloseWindow_Click" ToolTip="Cerrar ventana; el acceso sigue disponible en la bandeja" AutomationProperties.Name="Cerrar ventana"><Canvas Width="12" Height="12"><Path Data="M1,1 L11,11 M1,11 L11,1" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
@@ -86,10 +82,20 @@
           <TextBlock x:Name="WindowIdentityTextBlock" Text="GallineroDesk" VerticalAlignment="Center" Margin="18,0" FontWeight="SemiBold" IsHitTestVisible="False" />
         </DockPanel>
       </Border>
-    <Grid x:Name="MainRoot" Grid.Row="1">
+    <TabControl x:Name="SessionTabs" Grid.Row="1" BorderThickness="0" Background="{StaticResource WindowBrush}" SelectionChanged="SessionTabs_SelectionChanged">
+      <TabControl.Resources>
+        <Style TargetType="TabItem">
+          <Setter Property="MinWidth" Value="155"/><Setter Property="MaxWidth" Value="235"/><Setter Property="Padding" Value="16,10"/><Setter Property="FontSize" Value="13"/>
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="SessionTabBorder" Background="#F0F1F3" BorderBrush="#DFE2E6" BorderThickness="0,0,1,1" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="SessionTabBorder" Property="Background" Value="White"/><Setter TargetName="SessionTabBorder" Property="BorderThickness" Value="0,2,1,0"/><Setter TargetName="SessionTabBorder" Property="BorderBrush" Value="#2383E2"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#2383E2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+        </Style>
+      </TabControl.Resources>
+      <TabControl.Template><ControlTemplate TargetType="TabControl"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Border x:Name="WorkspaceTabStrip" Background="#F0F1F3" BorderBrush="#DFE2E6" BorderThickness="0,0,0,1"><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer></Border><ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid></ControlTemplate></TabControl.Template>
+      <TabControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" IsItemsHost="True"/></ItemsPanelTemplate></TabControl.ItemsPanel>
+      <TabItem x:Name="OverviewTab" Header="⌂   Inicio">
+    <Grid x:Name="MainRoot">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="236" />
-            <ColumnDefinition Width="1" />
+            <ColumnDefinition Width="0" />
+            <ColumnDefinition Width="0" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -355,6 +361,7 @@
 
             <TabItem x:Name="WorkspaceTab" Header="Equipos y sesiones">
               <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+               <StackPanel x:Name="ConnectionManagementPanel">
                 <TextBlock Text="Tu espacio de trabajo" Style="{StaticResource PageTitle}"/>
                 <TextBlock Text="Abre varias computadoras, observa sus pantallas y organiza los equipos de tu red." Style="{StaticResource PageDescription}"/>
                 <WrapPanel Margin="0,0,0,14">
@@ -367,6 +374,7 @@
                 <TextBlock Text="Personas conectadas a este equipo" Style="{StaticResource SectionTitle}" Margin="0,20,0,10"/>
                 <ListBox x:Name="ParticipantsListBox" MinHeight="60" MaxHeight="150" DisplayMemberPath="Name"/>
                 <Button Content="Desconectar participante seleccionado" Click="DisconnectParticipant_Click" HorizontalAlignment="Left" Margin="0,10,0,20" Style="{StaticResource SecondaryButton}"/>
+               </StackPanel>
                 <Border Style="{StaticResource CardStyle}"><StackPanel>
                   <TextBlock Text="Identidad y recepción de archivos" Style="{StaticResource SectionTitle}"/>
                   <Label Content="Tu nombre en el chat y en el puntero" Margin="0,12,0,0"/><TextBox x:Name="DisplayNameTextBox" MaxLength="60"/>
@@ -515,7 +523,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="?   Guía paso a paso">
+            <TabItem x:Name="GuideTab" Visibility="Collapsed" Header="?   Guía paso a paso">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
                         <TextBlock Text="Aprende a usar GallineroDesk" Style="{StaticResource PageTitle}" />
@@ -718,7 +726,7 @@
         </TabControl>
 
         <!-- Marca y navegación persistentes en la barra lateral. -->
-        <StackPanel Grid.Column="0" Margin="20,20,18,0" VerticalAlignment="Top" IsHitTestVisible="False">
+        <StackPanel Grid.Column="0" Visibility="Collapsed" Margin="20,20,18,0" VerticalAlignment="Top" IsHitTestVisible="False">
             <StackPanel Orientation="Horizontal">
                 <Border Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="7" Width="40" Height="40" Padding="3">
                     <Image Source="Assets/GallineroDeskLogo.png" Stretch="Uniform" />
@@ -733,7 +741,7 @@
             </Border>
         </StackPanel>
 
-        <Border Grid.Column="0" Background="#EFEFED" CornerRadius="6" Padding="12" Margin="14,0,14,16" VerticalAlignment="Bottom">
+        <Border Grid.Column="0" Visibility="Collapsed" Background="#EFEFED" CornerRadius="6" Padding="12" Margin="14,0,14,16" VerticalAlignment="Bottom">
             <StackPanel>
                 <TextBlock Text="Portapapeles" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" />
                 <CheckBox x:Name="SyncClipboardCheckBox" Content="Sincronizar texto" IsChecked="True" />
@@ -762,5 +770,7 @@
             </Border>
         </Grid>
     </Grid>
+      </TabItem>
+    </TabControl>
     </Grid>
 </Window>

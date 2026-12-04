@@ -77,6 +77,9 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
     public Func<string?, bool> InvitationValidator { get; set; } = InvitationStore.TryConsume;
     public Func<string?, string?, bool> UnattendedValidator { get; set; } = UnattendedAccessStore.Verify;
     public Func<PasswordRegistration?> PasswordRegistrationProvider { get; set; } = UnattendedAccessStore.GetPasswordRegistration;
+    public Func<string?, SessionPermissions?> PermissionsForController { get; set; } = ControllerPermissionStore.Default.GetPermissions;
+    public event Action<AuthorizedController>? ControllerAuthorized;
+    public event Action<string>? NetworkProbeReceived;
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public string? ControllerFingerprint { get; private set; }
     public event Action<string>? StatusChanged;
@@ -208,6 +211,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
             return;
         }
 
+        var ownedListener = _listener is not null || Mode == "relay";
         var cancellation = _serverCancellation;
         var listener = _listener;
         var loop = _acceptLoop;
@@ -247,7 +251,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         Mode = string.Empty;
         CurrentPermissions = new(false, false, false, false, false, false, false);
         SessionActivityChanged?.Invoke(false, "Sesión detenida");
-        StatusChanged?.Invoke("Anfitrión detenido.");
+        if (ownedListener) StatusChanged?.Invoke("Anfitrión detenido.");
     }
 
     private void EnsureNotRunning()
@@ -384,7 +388,6 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         });
         using var tlsTimeout = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
         tlsTimeout.CancelAfter(TimeSpan.FromSeconds(15));
-        StatusChanged?.Invoke($"Negociando TLS extremo a extremo con {endpoint}…");
         await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
         {
             ServerCertificate = _identity!.Certificate,
@@ -392,7 +395,6 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
             ClientCertificateRequired = true,
             CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck
         }, tlsTimeout.Token).ConfigureAwait(false);
-        StatusChanged?.Invoke("TLS extremo a extremo establecido.");
         ControllerFingerprint = stream.RemoteCertificate?.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
         await HandleSecureSessionAsync(stream, endpoint, serverCancellation);
     }
@@ -402,6 +404,14 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
         handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(30));
         var helloMessage = await RemoteProtocol.ReadAsync(stream, handshakeTimeout.Token, 16_384);
+        if (helloMessage?.Type == MessageType.NetworkProbe)
+        {
+            var probe = RemoteProtocol.ReadJson<NetworkProbeRequest>(helloMessage);
+            if (probe.Nonce is not { Length: 32 } || !probe.Nonce.All(Uri.IsHexDigit)) return;
+            await RemoteProtocol.WriteJsonAsync(stream, MessageType.NetworkProbeResult, new NetworkProbeResult(probe.Nonce, _identity!.Code, HostName, _localMac), handshakeTimeout.Token);
+            NetworkProbeReceived?.Invoke(endpoint); return;
+        }
+        StatusChanged?.Invoke("TLS extremo a extremo establecido.");
         var passwordAuthenticated = false;
         if (helloMessage?.Type == MessageType.PasswordParameters)
         {
@@ -434,7 +444,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         }
 
         var requestedPermissions = hello.RequestedPermissions ?? SessionPermissions.All;
-        var grantedPermissions = requestedPermissions.Intersect(DefaultPermissions);
+        var grantedPermissions = requestedPermissions.Intersect(PermissionsForController(ControllerFingerprint) ?? DefaultPermissions);
         var authorizationMethod = "consentimiento";
         bool approved;
         string rejectionMessage;
@@ -483,6 +493,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         await RemoteProtocol.WriteJsonAsync(stream, MessageType.HelloResponse,
             new HelloResponse(true, $"Conexión autorizada mediante {authorizationMethod}.", bounds.Width, bounds.Height, FramesPerSecond, grantedPermissions, authorizationMethod, PeerId, HostName, 3, _localMac), serverCancellation);
         CurrentPermissions = grantedPermissions;
+        if (ControllerFingerprint is not null) ControllerAuthorized?.Invoke(new(ControllerFingerprint, clientName, _controllerCode, endpoint));
         SessionActivityChanged?.Invoke(true, $"Sesión activa desde {clientName} · {endpoint} · {authorizationMethod}");
         StatusChanged?.Invoke($"Sesión remota activa con permisos: {grantedPermissions.ToDisplayText()}.");
         AuditEvent?.Invoke(new ConnectionHistoryEntry(DateTimeOffset.UtcNow, "Entrante", clientName, endpoint, $"Autorizado · {authorizationMethod}", grantedPermissions.ToDisplayText()));

@@ -10,16 +10,18 @@ Instala el MSI con el usuario de Windows que utilizará el programa y abre Galli
 2. En la otra PC, selecciona su nombre en **Equipos disponibles en tu red**. También puedes escribir su código y pulsar Conectar.
 3. La persona remota acepta, o introduces la contraseña que ella definió en Ajustes y seguridad → Acceso desatendido. No existe una contraseña predeterminada.
 
-La contraseña requiere al menos diez caracteres. No se requiere 2FA; las configuraciones anteriores se migran a contraseña sola conservando su contraseña. Con contraseña válida no se solicita aceptación. Los permisos del anfitrión siempre limitan la sesión. La lista opcional de equipos autorizados añade comprobación de la identidad TLS del controlador.
+La contraseña requiere al menos diez caracteres. No se requiere 2FA; las configuraciones anteriores se migran a contraseña sola conservando su contraseña. Con contraseña válida no se solicita aceptación. El perfil de permisos del anfitrión limita la sesión: se usa el predeterminado o el perfil específico de la identidad autenticada del controlador. La lista opcional de equipos autorizados añade comprobación de su identidad TLS.
 
 Desde 0.13, la lista descubre PCs desconocidas sin escribir códigos, se renueva cada 15 segundos mientras la ventana está visible y permite actualizar al instante. Muestra nombre, disponibilidad y sesiones anunciadas. Los equipos que dejan de responder caducan a los 45 segundos; no implica que estén encendidos fuera de la LAN. El descubrimiento no autoriza acceso, no captura pantallas ni guarda contactos hasta conectar o marcar un favorito. Ambas PCs deben actualizarse para aparecer automáticamente. Dos identidades con el mismo código se señalan como conflicto.
+
+Desde 0.14, Inicio es una pestaña permanente y cada conexión ocupa una pestaña independiente dentro de una sola ventana. La contraseña y los errores de conexión se muestran en esa pestaña. Al cambiar de pestaña se liberan las teclas y se pausa el vídeo oculto; el chat, los archivos y la conexión siguen activos. Cerrar una pestaña no desconecta otras PCs. Libreta, Permisos, Chat y Acciones están en la barra superior, sin sidebar. Las acciones abren su propio diálogo; la guía se oculta hasta la primera versión estable.
 
 La aplicación instalada se inicia al iniciar sesión en Windows y permanece en la bandeja al cerrar su ventana. Desde allí recibe conexiones y muestra avisos independientes. «Salir de GallineroDesk» termina el proceso. Se puede desactivar el inicio o la permanencia en la bandeja. Esto funciona después del inicio de sesión; no proporciona acceso a credenciales de Windows ni UAC.
 
 ## Sesiones y archivos
 
 - Hasta ocho participantes entrantes por defecto; permisos, archivos y desconexión independientes. Captura de vídeo y audio compartida por perfil.
-- Varias ventanas de control, miniaturas de sesiones activas, equipos guardados, grupos, búsqueda y acciones para equipos seleccionados.
+- Pestañas de control, miniaturas de sesiones activas, equipos guardados, grupos, búsqueda y acciones para equipos seleccionados.
 - Punteros etiquetados con el nombre de cada usuario, chat compartido, panel flotante y alertas a la derecha.
 - Ventana independiente de solicitud con perfiles de permisos, Aceptar/Rechazar y pestañas de actividad, chat y archivos. Las conexiones con contraseña se autorizan directamente y muestran un aviso de conexión activa.
 - Tarjetas de favoritos y conexiones recientes en Inicio y Equipos y sesiones, estrella persistente, menú, fecha, código y disponibilidad comprobada en la LAN. Las vistas previas se guardan solo después de una conexión autorizada, cifradas con DPAPI del usuario; pueden borrarse desde el menú de la tarjeta.
@@ -27,7 +29,7 @@ La aplicación instalada se inicia al iniciar sesión en Windows y permanece en 
 - Recepción automática en sesiones con permiso de archivos. El controlador puede elegir el destino remoto sin pedir aprobación por cada archivo. El acceso usa los permisos del usuario de Windows que ejecuta el anfitrión.
 - Carpetas comprimidas, SHA-256, confirmación de guardado, progreso y cancelación. No sobrescribe archivos existentes. Máximo 4 GiB y 100.000 elementos por carpeta; excluye enlaces/junctions y rechaza rutas ZIP inseguras.
 - Monitores, audio, portapapeles de texto, grabación MJPEG AVI sin mezcla de audio, F11/Esc, reinicio y reconexión.
-- Wake-on-LAN desde la libreta cuando hay MAC conocida. Requiere BIOS/UEFI, adaptador, alimentación y red compatibles; no garantiza encender cualquier PC.
+- Wake-on-LAN desde las tarjetas y la libreta, con datos de encendido aprendidos automáticamente por descubrimiento o conexión. El usuario no introduce MAC, IP ni puertos. El equipo debe haber sido detectado encendido una vez. Requiere BIOS/UEFI, adaptador, alimentación y red compatibles; no garantiza encender cualquier PC ni puede descubrir una PC apagada desconocida.
 - Bloqueo de Windows al desconectarse el último controlador, opcional y desactivado inicialmente. Exportación de diagnóstico sin contraseñas, claves privadas ni pantallas.
 
 ## Vídeo
@@ -39,6 +41,10 @@ H.264, H.265 y AV1 utilizan codificadores disponibles en la GPU; si no están di
 ## Red, identidad y actualizaciones
 
 El descubrimiento utiliza UDP 49151; la sesión TCP prefiere 49152 y elige otro puerto libre si es necesario. Requiere la misma subred, comunicación permitida y la aplicación autorizada en la red privada de Windows. VLAN, invitados o aislamiento Wi-Fi pueden impedir la búsqueda. No se abren puertos del router ni se activa un relay público.
+
+El panel de disponibilidad diferencia acceso pausado, ausencia de red, disponibilidad local y recepción comprobada desde otra PC. Las comprobaciones TLS de red no conceden permisos, no guardan confianza y no capturan pantalla. Una recepción externa reciente o una sesión entrante permite mostrar «Activo · recepción comprobada»; escuchar en un puerto por sí solo no garantiza acceso desde cualquier equipo. Revisar red muestra adaptadores, puertos, perfil de Windows y reglas detectadas. Permite configurar, con autorización de administrador de Windows, dos reglas idempotentes limitadas al ejecutable, la subred local y los perfiles privado/dominio. No desactiva el firewall ni cambia el perfil de red. Si el descubrimiento UDP falla pero existe una última dirección en la misma subred y una identidad guardada, se permite intentar esa dirección manteniendo la autenticación y el código.
+
+Permisos permite configurar un perfil general y uno por PC registrada. Las excepciones se vinculan a la huella TLS real del controlador después de una conexión autorizada; un nombre o código anunciado no basta para heredar un perfil. La libreta muestra las PCs pendientes de esa primera conexión. Los cambios se aplican a nuevas sesiones; hay que reconectar las activas.
 
 La identidad del anfitrión reside en `%PROGRAMDATA%\GallineroDesk\device-identity.json`; preferencias, contactos e identidad del controlador están en `%LOCALAPPDATA%\GallineroDesk`. No copies identidades entre PCs. Las contraseñas recordadas, la clave del controlador y el registro privado de autenticación PAKE se protegen con DPAPI del usuario actual. El emparejamiento opcional de controladores no sustituye contraseña o consentimiento.
 
@@ -55,6 +61,7 @@ WPF en .NET 10 LTS, NAudio 2.4.0; nombre técnico `ReaRemote` por compatibilidad
 ```powershell
 dotnet build .\ReaRemote.sln -c Release
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --local-code
+dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --network-workspace
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --password-auth
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --identity-trust
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --updates

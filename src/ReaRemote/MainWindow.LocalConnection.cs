@@ -56,6 +56,7 @@ public partial class MainWindow
             }
             else
             {
+                _lastExternalProbe = null;
                 await StopHostAsync();
                 AvailabilityTextBlock.Text = "Acceso pausado. Puedes conectarte a otro equipo o reanudar cuando quieras.";
                 ToggleAvailabilityButton.Content = "Reanudar acceso";
@@ -63,6 +64,7 @@ public partial class MainWindow
             _settings.AvailableOnOpen = available;
             AutoStartLocalHostCheckBox.IsChecked = available;
             if (persist) SettingsStore.Save(_settings);
+            UpdateReadiness();
         }
         catch (Exception exception)
         {
@@ -105,9 +107,14 @@ public partial class MainWindow
             QuickConnectCodeTextBox.Text = code;
             ShowConnectionStatus("Buscando el equipo en la red local…");
             var endpoint = _selectedDiscoveredEndpoint is { } selected && selected.Code == code ? selected : await LocalDiscovery.FindAsync(code, _localConnectionCancellation.Token);
+            if (endpoint is null && DeviceBookStore.Load().FirstOrDefault(d => d.Code == code) is { } saved && System.Net.IPAddress.TryParse(saved.LocalHost, out var savedAddress) && LocalDiscovery.IsLocalAddress(savedAddress) && TrustedDeviceStore.GetFingerprint(code) is { } pinned)
+            {
+                endpoint = new(code, savedAddress, saved.LocalPort, pinned, saved.Alias);
+                ShowConnectionStatus("La búsqueda no respondió. Intentando la última dirección local con la identidad verificada…");
+            }
             if (endpoint is null)
             {
-                ShowConnectionStatus("No encontramos ese código. Abre GallineroDesk en la otra PC, comprueba que esté disponible y que ambos equipos estén en la misma red.");
+                ShowConnectionStatus("El equipo no respondió al descubrimiento. Revisa en esa PC: acceso activo, versión actualizada, red privada y permisos del firewall. Las VLAN o el aislamiento Wi-Fi también pueden impedir encontrarlo. Usa Revisar disponibilidad de red para ver el diagnóstico.");
                 return;
             }
             ShowConnectionStatus("Equipo encontrado. Verificando contraseña o solicitando autorización…");
@@ -117,6 +124,8 @@ public partial class MainWindow
                 : ReadViewerCredentials();
             var response = await _viewer.ConnectDiscoveredAsync(endpoint, code, credentials, _localConnectionCancellation.Token);
             if (!response.Accepted) { ShowConnectionStatus(response.Message); return; }
+            if (_rememberConnection.IsChecked == true && !string.IsNullOrEmpty(credentials.UnattendedPassword)) ConnectionSecretStore.Save(code, credentials.UnattendedPassword);
+            if (WakeTargetStore.ValidMac(_viewer.MacAddress)) WakeTargetStore.Default.Remember(endpoint with { MacAddress = _viewer.MacAddress, Fingerprint = _viewer.HostTrust.GetFingerprint(code) ?? endpoint.Fingerprint }, authenticated: true);
             ViewerHostTextBox.Text = endpoint.Address.ToString();
             ViewerPortTextBox.Text = endpoint.Port.ToString();
             RememberConnectedDevice(code);
@@ -125,6 +134,8 @@ public partial class MainWindow
             NavigationTabs.SelectedItem = ConnectTab;
             ApplyConnectedViewer(response, "red local · código único");
             ShowConnectionStatus("Conectado al equipo " + code + ".");
+            ViewerUnattendedPasswordBox.Clear(); QuickConnectionPasswordBox.Clear();
+            if (_workspaceOwner is { } owner) await owner.SyncSessionVisibilityAsync();
         }
         catch (OperationCanceledException) when (_localConnectionCancellation.IsCancellationRequested) { }
         catch (HostIdentityChangedException conflict)

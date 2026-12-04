@@ -8,8 +8,15 @@ public partial class MainWindow
 {
     private async Task VerifyWindowsExperienceAsync(string directory)
     {
-        var networkPrompt = new NetworkConnectionWindow("PC de Marcos", "123456789", true) { Owner = this };
-        networkPrompt.Show(); await Task.Delay(100); SaveVerificationWindow(networkPrompt, Path.Combine(directory, "GallineroDesk-NetworkConnect.png")); networkPrompt.Close();
+        RequireDemo(GuideTab.Visibility == Visibility.Collapsed && MainRoot.ColumnDefinitions[0].Width.Value == 0 && SessionTabs.Items.Count == 1 && OverviewTab.IsSelected, "La guía o el sidebar siguen visibles, o Inicio no permanece como pestaña fija.");
+        var book = new NetworkAddressBookWindow([], _ => Task.CompletedTask) { Owner = this };
+        book.Show(); await Task.Delay(100); SaveVerificationWindow(book, Path.Combine(directory, "GallineroDesk-AddressBook.png")); book.Close();
+        var permissionsDialog = new DevicePermissionsWindow(_settings.DefaultPermissions) { Owner = this };
+        permissionsDialog.Show(); await Task.Delay(100); SaveVerificationWindow(permissionsDialog, Path.Combine(directory, "GallineroDesk-Permissions.png")); permissionsDialog.Close();
+        OpenActionPanel("Preferencias", SectionOf(DisplayNameTextBox)); await Task.Delay(100);
+        RequireDemo(Window.GetWindow(DisplayNameTextBox) == _actionWindows["Preferencias"], "La acción no abrió su panel independiente.");
+        SaveVerificationWindow(_actionWindows["Preferencias"], Path.Combine(directory, "GallineroDesk-Preferences.png")); _actionWindows["Preferencias"].Close();
+        ShowNetworkDiagnostics(); await Task.Delay(100); SaveVerificationWindow(_actionWindows["Red"], Path.Combine(directory, "GallineroDesk-NetworkStatus.png")); _actionWindows["Red"].Close();
         _networkDevices["123456789"] = (new("123456789", IPAddress.Parse("192.168.1.20"), 49152, new string('A', 64), "PC de Marcos", 3, true), Environment.TickCount64);
         _networkDevices["234567890"] = (new("234567890", IPAddress.Parse("192.168.1.21"), 49152, new string('B', 64), "PC de Andrés", 3, true, 2), Environment.TickCount64);
         _networkScanStatus = "2 equipos detectados · Selecciona uno para conectar · Se actualiza cada 15 segundos";
@@ -61,6 +68,30 @@ public partial class MainWindow
         _viewer.PreferredVideoSettings = new(VideoCodec.H264, 15, 1280, 720, 2_000_000);
         var response = await _viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, verificationCredentials, CancellationToken.None);
         RequireDemo(response.Accepted, "No se autorizó la prueba visual de Windows.");
+        var firstTabSession = new MainWindow(true) { _workspaceOwner = this, _lastThumbnailTime = Environment.TickCount64 };
+        var secondTabSession = new MainWindow(true) { _workspaceOwner = this, _lastThumbnailTime = Environment.TickCount64 };
+        try
+        {
+            AttachSessionTab(firstTabSession, host.SessionCode, "Marcos · prueba local");
+            UpdateLayout(); SaveDemoView(Path.Combine(directory, "GallineroDesk-InlineConnect.png"));
+            firstTabSession._viewer.PreferredVideoSettings = _viewer.PreferredVideoSettings;
+            firstTabSession.ApplyConnectedViewer(await firstTabSession._viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, verificationCredentials, CancellationToken.None), "Prueba en pestaña");
+            AttachSessionTab(secondTabSession, host.SessionCode, "Andrés · prueba local");
+            secondTabSession._viewer.PreferredVideoSettings = _viewer.PreferredVideoSettings;
+            secondTabSession.ApplyConnectedViewer(await secondTabSession._viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, verificationCredentials, CancellationToken.None), "Prueba en pestaña");
+            await SyncSessionVisibilityAsync();
+            for (var i = 0; i < 120 && secondTabSession.RemoteImage.Source is null; i++) await Task.Delay(50);
+            RequireDemo(SessionTabs.Items.Count == 3 && !firstTabSession.IsVisible && !secondTabSession.IsVisible && firstTabSession._viewer.IsConnected && secondTabSession._viewer.IsConnected && secondTabSession.RemoteImage.Source is not null, "Las pestañas no mantienen sesiones independientes dentro de la ventana.");
+            RequireDemo(Window.GetWindow(secondTabSession.RemoteSurface) == this, "La sesión está en una ventana superpuesta en lugar de la pestaña principal.");
+            UpdateLayout(); SaveDemoView(Path.Combine(directory, "GallineroDesk-SessionTabs.png"));
+            secondTabSession.ToggleFullscreen(); await Task.Delay(100); RequireDemo(secondTabSession._isFullscreen && ShellRoot.RowDefinitions[0].Height.Value == 0, "La pantalla completa de la pestaña no actúa sobre la ventana principal.");
+            secondTabSession.ExitFullscreen();
+            SessionTabs.SelectedItem = OverviewTab; await SyncSessionVisibilityAsync();
+            RequireDemo(OverviewTab.IsSelected && firstTabSession._viewer.IsConnected && secondTabSession._viewer.IsConnected, "Volver a Inicio cerró conexiones en segundo plano.");
+            await CloseSessionTabAsync(firstTabSession); RequireDemo(secondTabSession._viewer.IsConnected && SessionTabs.Items.Count == 2 && SessionTabs.Items.Contains(OverviewTab), "Cerrar una pestaña cerró otra sesión o quitó Inicio.");
+        }
+        finally { await CloseSessionTabAsync(firstTabSession); await CloseSessionTabAsync(secondTabSession); }
+        RequireDemo(SessionTabs.Items.Count == 1 && OverviewTab.IsSelected, "Inicio no permaneció abierto al cerrar las conexiones.");
         ApplyConnectedViewer(response, "Prueba local"); NavigationTabs.SelectedItem = ConnectTab;
         for (var i = 0; i < 150 && _nativeBitmap is null; i++) await Task.Delay(50);
         RequireDemo(_nativeBitmap is not null, "El vídeo nativo no llegó a la interfaz WPF.");

@@ -17,6 +17,7 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (NetworkReadiness.TryRunConfiguration(e.Args)) { Shutdown(Environment.ExitCode); return; }
         if (UpdateService.TryRunUpdateHelper(e.Args))
         {
             Shutdown();

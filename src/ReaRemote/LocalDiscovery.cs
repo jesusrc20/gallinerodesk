@@ -6,8 +6,8 @@ using System.Text.Json;
 
 namespace ReaRemote;
 
-internal sealed record LocalDeviceEndpoint(string Code, IPAddress Address, int Port, string Fingerprint, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0);
-internal sealed record DiscoveryMessage(string Protocol, string Type, string Code, string Nonce, int Port = 0, string? Fingerprint = null, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0);
+internal sealed record LocalDeviceEndpoint(string Code, IPAddress Address, int Port, string Fingerprint, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0, string? MacAddress = null);
+internal sealed record DiscoveryMessage(string Protocol, string Type, string Code, string Nonce, int Port = 0, string? Fingerprint = null, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0, string? MacAddress = null);
 
 internal static class LocalDiscovery
 {
@@ -82,7 +82,7 @@ internal static class LocalDiscovery
         return results.Values.ToArray();
     }
 
-    private static LocalDeviceEndpoint Endpoint(DiscoveryMessage message, IPAddress address) => new(message.Code, address, message.Port, SessionIdentity.NormalizeFingerprint(message.Fingerprint!), CleanName(message.Name), Math.Clamp(message.Version, 1, 100), message.PasswordEnabled, Math.Clamp(message.Sessions, 0, 16));
+    private static LocalDeviceEndpoint Endpoint(DiscoveryMessage message, IPAddress address) => new(message.Code, address, message.Port, SessionIdentity.NormalizeFingerprint(message.Fingerprint!), CleanName(message.Name), Math.Clamp(message.Version, 1, 100), message.PasswordEnabled, Math.Clamp(message.Sessions, 0, 16), WakeTargetStore.ValidMac(message.MacAddress) ? message.MacAddress : null);
     internal static string CleanName(string? name) => new((name ?? "").Where(c => !char.IsControl(c) && c is not ('\u202a' or '\u202b' or '\u202d' or '\u202e' or '\u202c' or '\u2066' or '\u2067' or '\u2068' or '\u2069')).Take(64).ToArray());
 
     internal static DiscoveryMessage? Read(byte[] bytes)
@@ -97,8 +97,8 @@ internal static class LocalDiscovery
         catch (JsonException) { return null; }
     }
 
-    internal static byte[] Reply(string code, string nonce, int port, string fingerprint, string name = "", bool passwordEnabled = false, int sessions = 0) =>
-        JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, "found", code, nonce, port, fingerprint, CleanName(name), 3, passwordEnabled, sessions), JsonOptions);
+    internal static byte[] Reply(string code, string nonce, int port, string fingerprint, string name = "", bool passwordEnabled = false, int sessions = 0, string? macAddress = null) =>
+        JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, "found", code, nonce, port, fingerprint, CleanName(name), 4, passwordEnabled, sessions, macAddress), JsonOptions);
     internal static bool ValidCode(string? code) => code is { Length: 9 } && code.All(char.IsAsciiDigit);
 
     private static IEnumerable<(IPAddress Address, IPAddress Mask)> Interfaces()
@@ -169,7 +169,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
                 rate = rate.Window == now ? (now, rate.Count + 1) : (now, 1);
                 limits[packet.RemoteEndPoint.Address] = rate;
                 if (rate.Count > 8) continue;
-                await _socket.SendAsync(LocalDiscovery.Reply(code, message.Nonce, tcpPort, fingerprint, name?.Invoke() ?? Environment.MachineName, passwordEnabled?.Invoke() ?? false, sessions?.Invoke() ?? 0), packet.RemoteEndPoint, _cancellation.Token).ConfigureAwait(false);
+                await _socket.SendAsync(LocalDiscovery.Reply(code, message.Nonce, tcpPort, fingerprint, name?.Invoke() ?? Environment.MachineName, passwordEnabled?.Invoke() ?? false, sessions?.Invoke() ?? 0, NetworkDeviceInfo.MacForPeer(packet.RemoteEndPoint.Address)), packet.RemoteEndPoint, _cancellation.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }

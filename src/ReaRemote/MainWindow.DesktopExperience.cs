@@ -36,11 +36,12 @@ public partial class MainWindow
         InitializeSavedDevices();
         InitializePrivacyExperience();
         InitializeConnectionsHub();
+        InitializeSessionShell();
         HostSendFileButton.Content = "Enviar archivo a participantes"; HostSendFolderButton.Content = "Enviar carpeta a participantes";
         _viewer.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => UpdateParticipants(message));
         _viewer.CursorMoved += message => Dispatcher.BeginInvoke(() => ShowViewerCursor(message));
         RequireTotpCheckBox.IsChecked = UnattendedAccessStore.IsEnabled && UnattendedAccessStore.RequiresTotp;
-        WindowIdentityTextBlock.Text = $"GallineroDesk · {_settings.DisplayName}";
+        WindowIdentityTextBlock.Text = $"GallineroDesk {UpdateService.DisplayVersion} · {_settings.DisplayName}";
         Closing += DesktopWindow_Closing;
         Closed += (_, _) => { _floatingChat?.Exit(); _tray?.Dispose(); _participantOverlay?.Close(); _localPointerTracker?.Dispose(); };
         Closed += (_, _) => { _fileBrowser?.Close(); _transfersWindow?.Close(); foreach (var child in _sessionWindows.ToArray()) { child._exitApplication = true; child.Close(); } };
@@ -48,6 +49,7 @@ public partial class MainWindow
         {
             MaximizeWindowIcon.Data = System.Windows.Media.Geometry.Parse(WindowState == WindowState.Maximized ? "M3,1 L11,1 L11,9 M1,3 L9,3 L9,11 L1,11 Z" : "M1,1 L11,1 L11,11 L1,11 Z");
             try { await _viewer.SetVideoVisibleAsync(WindowState != WindowState.Minimized && IsVisible); } catch (Exception error) { StatusTextBlock.Text = error.Message; }
+            await SyncSessionVisibilityAsync();
         };
         if (_sessionWindow || !UpdateService.IsInstalled || Environment.GetCommandLineArgs().Any(a => a.EndsWith("-verify", StringComparison.Ordinal))) return;
         _tray = new System.Windows.Forms.NotifyIcon
@@ -72,9 +74,9 @@ public partial class MainWindow
         e.Cancel = true; Hide();
         ToastWindow.Notify("GallineroDesk sigue disponible", "Puedes recibir conexiones y mensajes con la ventana cerrada. Para terminar el programa usa Salir en la bandeja.", "Abrir", RestoreMainWindow);
     }
-    internal void RestoreMainWindow() { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
+    internal void RestoreMainWindow() { if (_workspaceOwner is { } owner) { owner.RestoreMainWindow(); owner.SessionTabs.SelectedItem = owner._sessionTabs.GetValueOrDefault(this); return; } Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
     private void ExitApplication() { _exitApplication = true; System.Windows.Application.Current.Shutdown(); }
-    private void ToggleFloatingChat_Click(object sender, RoutedEventArgs e) => ToggleFloatingChat();
+    private void ToggleFloatingChat_Click(object sender, RoutedEventArgs e) { if (ActiveSession is { } session) session.ToggleFloatingChat(); else ToggleFloatingChat(); }
     private void ToggleFloatingChat()
     {
         _floatingChat ??= new FloatingChatWindow(_conversation, SendFloatingMessageAsync);

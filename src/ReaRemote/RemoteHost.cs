@@ -33,6 +33,9 @@ internal sealed class RemoteHost : IAsyncDisposable
     public Func<string?, bool> InvitationValidator { get; set; } = InvitationStore.TryConsume;
     public Func<string?, string?, bool> UnattendedValidator { get; set; } = UnattendedAccessStore.Verify;
     public Func<PasswordRegistration?> PasswordRegistrationProvider { get; set; } = UnattendedAccessStore.GetPasswordRegistration;
+    public Func<string?, SessionPermissions?> PermissionsForController { get; set; } = ControllerPermissionStore.Default.GetPermissions;
+    public event Action<AuthorizedController>? ControllerAuthorized;
+    public event Action<string>? NetworkProbeReceived;
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public Func<string, DesktopCommandMessage, Task<SystemCommandResponse>>? DesktopCommandRequested { get; set; }
     public event Action<string>? StatusChanged;
@@ -100,9 +103,12 @@ internal sealed class RemoteHost : IAsyncDisposable
             DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested, ConsentDecisionRequested = ConsentDecisionRequested,
             FileOffered = FileOffered, InvitationValidator = InvitationValidator,
             UnattendedValidator = UnattendedValidator, PasswordRegistrationProvider = PasswordRegistrationProvider, FrameCache = _frames,
+            PermissionsForController = PermissionsForController,
             AudioHub = _audio, Authentication = _authentication, InputState = _input, VideoHub = _videoHub, ClientCertificateAllowed = ClientCertificateAllowed, DesktopCommandRequested = DesktopCommandRequested
         };
         connection.StatusChanged += message => StatusChanged?.Invoke(message);
+        connection.ControllerAuthorized += controller => ControllerAuthorized?.Invoke(controller);
+        connection.NetworkProbeReceived += endpoint => NetworkProbeReceived?.Invoke(endpoint);
         connection.ClipboardTextReceived += text => ClipboardTextReceived?.Invoke(text);
         connection.AuditEvent += entry => AuditEvent?.Invoke(entry);
         connection.TransferProgressChanged += progress => TransferProgressChanged?.Invoke(progress);

@@ -215,6 +215,8 @@ public partial class MainWindow : Window
             DefaultPermissions = ReadPermissionSettings()
         };
         host.StatusChanged += Host_StatusChanged;
+        host.ControllerAuthorized += controller => { if (controller.RemoteEndpoint is { } endpoint) Dispatcher.BeginInvoke(() => ObserveNetworkProbe(endpoint)); try { ControllerPermissionStore.Default.Remember(controller); } catch (Exception error) { Dispatcher.BeginInvoke(() => StatusTextBlock.Text = "No se pudo registrar el perfil del equipo: " + error.Message); } };
+        host.NetworkProbeReceived += endpoint => Dispatcher.BeginInvoke(() => ObserveNetworkProbe(endpoint));
         host.SessionActivityChanged += Host_SessionActivityChanged;
         host.ClipboardTextReceived += text => Dispatcher.BeginInvoke(() => ApplyRemoteClipboard(text));
         host.ChatReceived += message => Dispatcher.BeginInvoke(() => AppendChat(message));
@@ -514,7 +516,7 @@ public partial class MainWindow : Window
             CheckFileExists = true,
             Multiselect = false
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(DialogOwner) != true)
         {
             return;
         }
@@ -640,7 +642,7 @@ public partial class MainWindow : Window
                 AddExtension = true,
                 OverwritePrompt = false
             };
-            if (dialog.ShowDialog(this) != true)
+            if (dialog.ShowDialog(DialogOwner) != true)
             {
                 return new FileReceiveChoice(false, null, "El usuario canceló la selección del destino.");
             }
@@ -659,6 +661,7 @@ public partial class MainWindow : Window
 
     private async void ClipboardTimer_Tick(object? sender, EventArgs e)
     {
+        if (_workspaceOwner is { } owner && !ReferenceEquals(owner.ActiveSession, this)) return;
         if (_viewer.IsDemo) return;
         if (SyncClipboardCheckBox.IsChecked != true || (!_viewer.IsConnected && _host?.HasActiveSession != true))
         {
@@ -784,8 +787,18 @@ public partial class MainWindow : Window
 
     private void ExitFullscreenButton_Click(object sender, RoutedEventArgs e) => ExitFullscreen();
 
-    private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private async void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        var remoteHasFocus = ActiveSession is { } focused && (focused.RemoteSurface.IsKeyboardFocusWithin || focused.FullscreenRemoteSurface.IsKeyboardFocusWithin);
+        if (!_sessionWindow && !remoteHasFocus && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && e.Key == Key.Tab)
+        {
+            e.Handled = true; ActiveSession?.ExitFullscreen();
+            var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
+            SessionTabs.SelectedIndex = (SessionTabs.SelectedIndex + step + SessionTabs.Items.Count) % SessionTabs.Items.Count; return;
+        }
+        if (!_sessionWindow && !remoteHasFocus && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && e.Key == Key.W && ActiveSession is { } closeTarget)
+        { e.Handled = true; await CloseSessionTabAsync(closeTarget); return; }
+        if (!_sessionWindow && ActiveSession is { } session) { session.MainWindow_PreviewKeyDown(sender, e); return; }
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (key == Key.F11 && _viewer.IsConnected && _viewer.GrantedPermissions.ViewScreen)
         {
@@ -811,19 +824,22 @@ public partial class MainWindow : Window
             return;
         }
 
-        _previousWindowStyle = WindowStyle;
-        _previousWindowState = WindowState;
-        _previousResizeMode = ResizeMode;
-        _previousTopmost = Topmost;
+        var frameWindow = DialogOwner;
+        _previousWindowStyle = frameWindow.WindowStyle;
+        _previousWindowState = frameWindow.WindowState;
+        _previousResizeMode = frameWindow.ResizeMode;
+        _previousTopmost = frameWindow.Topmost;
         _isFullscreen = true;
-        ShellRoot.RowDefinitions[0].Height = new GridLength(0);
+        frameWindow.ShellRoot.RowDefinitions[0].Height = new GridLength(0);
+        if (frameWindow.SessionTabs.Template.FindName("WorkspaceTabStrip", frameWindow.SessionTabs) is FrameworkElement tabsHeader) tabsHeader.Visibility = Visibility.Collapsed;
+        System.Windows.Shell.WindowChrome.GetWindowChrome(frameWindow).CaptionHeight = 0;
         FullscreenRemoteImage.Source = RemoteImage.Source;
         FullscreenOverlay.Visibility = Visibility.Visible;
-        WindowState = WindowState.Normal;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        Topmost = false;
-        WindowState = WindowState.Maximized;
+        frameWindow.WindowState = WindowState.Normal;
+        frameWindow.WindowStyle = WindowStyle.None;
+        frameWindow.ResizeMode = ResizeMode.NoResize;
+        frameWindow.Topmost = false;
+        frameWindow.WindowState = WindowState.Maximized;
         FullscreenRemoteSurface.Focus();
         StatusTextBlock.Text = "Pantalla completa activa. Pulsa Esc o F11 para salir.";
     }
@@ -836,14 +852,17 @@ public partial class MainWindow : Window
         }
 
         Mouse.Capture(null);
+        var frameWindow = DialogOwner;
         FullscreenOverlay.Visibility = Visibility.Collapsed;
-        WindowState = WindowState.Normal;
-        WindowStyle = _previousWindowStyle;
-        ResizeMode = _previousResizeMode;
-        Topmost = _previousTopmost;
-        WindowState = _previousWindowState;
+        frameWindow.WindowState = WindowState.Normal;
+        frameWindow.WindowStyle = _previousWindowStyle;
+        frameWindow.ResizeMode = _previousResizeMode;
+        frameWindow.Topmost = _previousTopmost;
+        frameWindow.WindowState = _previousWindowState;
         _isFullscreen = false;
-        ShellRoot.RowDefinitions[0].Height = new GridLength(44);
+        frameWindow.ShellRoot.RowDefinitions[0].Height = new GridLength(44);
+        if (frameWindow.SessionTabs.Template.FindName("WorkspaceTabStrip", frameWindow.SessionTabs) is FrameworkElement tabsHeader) tabsHeader.Visibility = Visibility.Visible;
+        System.Windows.Shell.WindowChrome.GetWindowChrome(frameWindow).CaptionHeight = 44;
         if (_viewer.IsConnected)
         {
             RemoteSurface.Focus();
@@ -866,7 +885,7 @@ public partial class MainWindow : Window
             FileName = $"GallineroDesk-{DateTime.Now:yyyyMMdd-HHmmss}.avi",
             OverwritePrompt = true
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(DialogOwner) != true)
         {
             return;
         }
@@ -1489,7 +1508,7 @@ public partial class MainWindow : Window
         {
             return;
         }
-        if (System.Windows.MessageBox.Show(this, $"¿Eliminar {entry.Alias} de la libreta?", "GallineroDesk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (System.Windows.MessageBox.Show(DialogOwner, $"¿Eliminar {entry.Alias} de la libreta?", "GallineroDesk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -1520,7 +1539,7 @@ public partial class MainWindow : Window
 
     private void ClearHistoryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (System.Windows.MessageBox.Show(this, "¿Borrar todo el historial local de conexiones?", "GallineroDesk", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (System.Windows.MessageBox.Show(DialogOwner, "¿Borrar todo el historial local de conexiones?", "GallineroDesk", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -1622,7 +1641,7 @@ public partial class MainWindow : Window
         {
             return;
         }
-        if (System.Windows.MessageBox.Show(this,
+        if (System.Windows.MessageBox.Show(DialogOwner,
                 "Windows se reiniciará en el equipo remoto. GallineroDesk intentará reconectar durante 10 minutos cuando el usuario vuelva a iniciar sesión. ¿Continuar?",
                 "Reiniciar equipo remoto", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
@@ -1706,7 +1725,7 @@ public partial class MainWindow : Window
     private void ShowError(string message)
     {
         StatusTextBlock.Text = message;
-        System.Windows.MessageBox.Show(this, message, "GallineroDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
+        System.Windows.MessageBox.Show(DialogOwner, message, "GallineroDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     protected override void OnClosed(EventArgs e)
@@ -1719,7 +1738,7 @@ public partial class MainWindow : Window
             _localDiscovery?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _reconnectCancellation?.Cancel();
             _clipboardTimer.Stop();
-            if (!_sessionWindow)
+            if (!_sessionWindow && !Environment.GetCommandLineArgs().Any(argument => argument.EndsWith("-verify", StringComparison.Ordinal)))
             {
                 _settings.RelayUrl = RelayUrlTextBox.Text.Trim();
                 _settings.LocalPort = TryReadPort(HostPortTextBox.Text, out var savedPort) ? savedPort : _settings.LocalPort;

@@ -84,6 +84,7 @@ public partial class MainWindow
     {
         var active = _sessionWindows.Any(w => w.ViewerCodeTextBox.Text == entry.Code && w._viewer.IsConnected) || _host?.Participants.Any(p => p.Code == entry.Code) == true;
         var available = active || _reachableDevices.GetValueOrDefault(entry.Code);
+        var failedProbe = _networkChecks.TryGetValue(entry.Code, out var networkCheck) && !networkCheck.Available;
         var conflict = _networkCodeConflicts.Contains(entry.Code);
         var root = new Grid { Background = new LinearGradientBrush(Color.FromRgb(33, 49, 99), Color.FromRgb(42, 91, 119), 35), Clip = new RectangleGeometry(new Rect(0, 0, 244, 170), 10, 10) };
         if (RecentPreviewStore.Read(entry.Code) is { } preview) root.Children.Add(new Image { Source = preview, Stretch = Stretch.UniformToFill });
@@ -93,22 +94,16 @@ public partial class MainWindow
         var name = new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Alias) ? entry.Code : entry.Alias, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 30, 0) }; body.Children.Add(name);
         var group = new TextBlock { Text = entry.Group, Foreground = Brushes.WhiteSmoke, FontSize = 11, Opacity = .8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 5, 0, 0) }; Grid.SetRow(group, 1); body.Children.Add(group);
         var footer = new StackPanel();
-        footer.Children.Add(new TextBlock { Text = conflict ? "Código duplicado · revisar instalación" : active ? "Conectado ahora" : network is not null ? network.Sessions > 0 ? $"Disponible · {network.Sessions} sesión(es)" : "Disponible · Windows" : entry.LastConnectedAt is { } date ? $"{entry.LastDirection} · {date.ToLocalTime():dd/MM HH:mm}" : "Windows · Guardado", Foreground = conflict ? Brushes.Gold : Brushes.WhiteSmoke, FontSize = 11, Margin = new Thickness(0, 0, 0, 5) });
+        footer.Children.Add(new TextBlock { Text = conflict ? "Código duplicado · revisar instalación" : active ? "Conectado ahora" : failedProbe ? "Detectado · revisar conexión" : network is not null ? network.Sessions > 0 ? $"Disponible · {network.Sessions} sesión(es)" : "Disponible · Windows" : entry.LastConnectedAt is { } date ? $"{entry.LastDirection} · {date.ToLocalTime():dd/MM HH:mm}" : "Windows · Guardado", Foreground = conflict || failedProbe ? Brushes.Gold : Brushes.WhiteSmoke, FontSize = 11, Margin = new Thickness(0, 0, 0, 5) });
         footer.Children.Add(new TextBlock { Text = ConnectionRequestWindow.FormatCode(entry.Code), Foreground = Brushes.White, FontSize = 16, FontWeight = FontWeights.SemiBold }); Grid.SetRow(footer, 2); body.Children.Add(footer); open.Content = body; root.Children.Add(open);
         open.Click += async (_, _) =>
         {
             if (conflict) { ToastWindow.Notify("Código duplicado", "Dos equipos anuncian el mismo código con identidades diferentes. Revisa las instalaciones antes de conectar.", error: true); return; }
             QuickConnectionPasswordBox.Clear(); ViewerUnattendedPasswordBox.Clear();
             var endpoint = _networkDevices.TryGetValue(entry.Code, out var found) ? found.Endpoint : network;
-            if (string.IsNullOrEmpty(ConnectionSecretStore.Read(entry.Code)))
-            {
-                var prompt = new NetworkConnectionWindow(entry.Alias, entry.Code, endpoint?.PasswordEnabled == true) { Owner = this };
-                if (prompt.ShowDialog() != true) return;
-                QuickConnectionPasswordBox.Password = prompt.Password; _rememberConnection.IsChecked = prompt.Remember;
-            }
-            await OpenSessionWindowAsync(entry.Code, endpoint);
+            await OpenSessionWindowAsync(entry.Code, endpoint, promptForCredentials: true);
         };
-        var status = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = available ? Brushes.LimeGreen : Brushes.SlateGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 42, 0, 0), ToolTip = active ? "Hay una sesión activa" : available ? "Disponible en esta red" : _reachableDevices.ContainsKey(entry.Code) ? "No respondió a la última búsqueda en la red" : "Disponibilidad sin comprobar" }; root.Children.Add(status);
+        var status = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = failedProbe ? Brushes.Orange : available ? Brushes.LimeGreen : Brushes.SlateGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 42, 0, 0), ToolTip = active ? "Hay una sesión activa" : failedProbe ? networkCheck.Detail : available ? "Disponible en esta red" : _reachableDevices.ContainsKey(entry.Code) ? "No respondió a la última búsqueda en la red" : "Disponibilidad sin comprobar" }; root.Children.Add(status);
         var favorite = new Button { Width = 30, MinWidth = 0, Height = 30, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 8, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = entry.Favorite ? "Quitar de favoritos" : "Añadir a favoritos" };
         favorite.Content = new System.Windows.Shapes.Path { Data = Geometry.Parse("M10,1 L12.8,7 L19.5,7.8 L14.5,12.4 L16,19 L10,15.7 L4,19 L5.5,12.4 L.5,7.8 L7.2,7 Z"), Width = 18, Height = 18, Stretch = Stretch.Uniform, Stroke = Brushes.White, StrokeThickness = 1.3, Fill = entry.Favorite ? Brushes.Gold : Brushes.Transparent };
         favorite.Click += (_, _) => { entry.Favorite = !entry.Favorite; DeviceBookStore.Upsert(entry); RefreshDeviceBook(); }; root.Children.Add(favorite);
@@ -118,8 +113,8 @@ public partial class MainWindow
             var menu = new ContextMenu { PlacementTarget = menuButton };
             void Add(string text, Action action) { var item = new MenuItem { Header = text }; item.Click += (_, _) => action(); menu.Items.Add(item); }
             Add("Copiar código", () => System.Windows.Clipboard.SetText(entry.Code));
-            Add("Editar equipo", () => { NavigationTabs.SelectedItem = ProTab; DeviceBookListBox.SelectedItem = (DeviceBookListBox.ItemsSource as IEnumerable<DeviceBookEntry>)?.FirstOrDefault(d => d.Id == entry.Id); });
-            if (!string.IsNullOrWhiteSpace(entry.MacAddress)) Add("Encender por Wake-on-LAN", async () => { try { await WakeOnLan.SendAsync(entry.MacAddress, entry.BroadcastAddress); ToastWindow.Notify("Señal enviada", "Wake-on-LAN debe estar configurado en el equipo."); } catch (Exception error) { ToastWindow.Notify("No se pudo encender", error.Message, error: true); } });
+            Add("Editar en la libreta", () => AddressBook_Click(this, new RoutedEventArgs()));
+            Add("Encender equipo", async () => await WakeDeviceAsync(entry.Code));
             Add("Olvidar contraseña", () => { ConnectionSecretStore.Remove(entry.Code); ToastWindow.Notify("Contraseña olvidada", "Se pedirá en la próxima conexión."); });
             Add("Borrar vista previa", () => { RecentPreviewStore.Remove(entry.Code); RefreshSavedCards(); });
             menu.IsOpen = true;
@@ -141,6 +136,7 @@ public partial class MainWindow
                 if (group.Select(d => d.Fingerprint).Distinct().Skip(1).Any()) _networkCodeConflicts.Add(group.Key);
                 if (group.Key == PersistentDeviceIdentity.Code) continue;
                 _networkDevices[group.Key] = (group.First(), now);
+                if (!_networkCodeConflicts.Contains(group.Key)) WakeTargetStore.Default.Remember(group.First());
             }
             foreach (var code in _networkDevices.Where(d => now - d.Value.Seen > 45_000).Select(d => d.Key).ToArray()) _networkDevices.Remove(code);
             foreach (var code in _reachableDevices.Keys.ToArray()) _reachableDevices[code] = _networkDevices.ContainsKey(code);
@@ -157,6 +153,6 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { _networkScanStatus = "No se pudo buscar en la red: " + error.Message; }
-        finally { _checkingDevicePresence = false; if (!_localConnectionCancellation.IsCancellationRequested) RefreshSavedCards(); }
+        finally { _checkingDevicePresence = false; if (!_localConnectionCancellation.IsCancellationRequested) { RefreshSavedCards(); UpdateReadiness(); await ProbeNetworkDevicesAsync(); } }
     }
 }

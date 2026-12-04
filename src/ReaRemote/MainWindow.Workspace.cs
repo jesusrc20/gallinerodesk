@@ -52,10 +52,10 @@ public partial class MainWindow
     }
 
     private void WorkspaceConnect_Click(object sender, RoutedEventArgs e) { NavigationTabs.SelectedItem = HomeTab; QuickConnectCodeTextBox.Focus(); }
-    private async Task OpenSessionWindowAsync(string code, LocalDeviceEndpoint? discovered = null)
+    private async Task OpenSessionWindowAsync(string code, LocalDeviceEndpoint? discovered = null, bool promptForCredentials = false)
     {
         var existing = _sessionWindows.FirstOrDefault(w => w.ViewerCodeTextBox.Text == code);
-        if (existing is not null) { existing.RestoreMainWindow(); return; }
+        if (existing is not null) { SessionTabs.SelectedItem = _sessionTabs.GetValueOrDefault(existing); return; }
         if (_sessionWindows.Count >= 16) { ShowConnectionStatus("Ya hay 16 sesiones abiertas. Cierra una antes de añadir otra."); return; }
         var child = new MainWindow(true) { _workspaceOwner = this, _selectedDiscoveredEndpoint = discovered, Title = $"GallineroDesk · {code}", Width = 1160, Height = 760 };
         child.ViewerCodeTextBox.Text = code;
@@ -68,29 +68,26 @@ public partial class MainWindow
         child.NavigationTabs.SelectedItem = child.ConnectTab;
         child.WindowIdentityTextBlock.Text = $"GallineroDesk · Conectando a {code}";
         _sessionWindows.Add(child);
-        child.Closed += (_, _) => { _sessionWindows.Remove(child); _previews.Remove(child); _batchSelection.Remove(child); RefreshWorkspace(); };
+        child.Closed += (_, _) => { _sessionWindows.Remove(child); if (_sessionTabs.Remove(child, out var tab)) { SessionTabs.Items.Remove(tab); tab.Content = null; } _previews.Remove(child); _batchSelection.Remove(child); RefreshWorkspace(); };
         child.FramePresented += image => { if (_previews.TryGetValue(child, out var preview)) preview.Source = image; };
+        AttachSessionTab(child, code, discovered?.Name ?? DeviceBookStore.Load().FirstOrDefault(d => d.Code == code)?.Alias);
+        child.ViewerCodeTextBox.IsReadOnly = true;
         RefreshWorkspace();
+        if (promptForCredentials && string.IsNullOrEmpty(connectionPassword))
+        {
+            child.ShowConnectionStatus("Introduce la contraseña del equipo o pulsa Conectar para solicitar autorización. No necesitas copiar identidades.");
+            child.ViewerUnattendedPasswordBox.Focus(); return;
+        }
         ShowConnectionStatus("Buscando el equipo y verificando la autorización…");
         await child.ConnectByCodeAsync(code);
-        if (!child._viewer.IsConnected && child._identityConflict is not null)
-        {
-            var prompt = new NetworkConnectionWindow(discovered?.Name ?? code, code, true, allowRequest: false) { Owner = this };
-            if (prompt.ShowDialog() == true)
-            {
-                child.ViewerUnattendedPasswordBox.Password = connectionPassword = prompt.Password;
-                _rememberConnection.IsChecked = prompt.Remember;
-                await child.ConnectByCodeAsync(code);
-            }
-        }
         if (!child._viewer.IsConnected)
         {
             ShowConnectionStatus(child.QuickConnectionStatusTextBlock.Text);
-            child.Close(); return;
+            child.ConnectionSetupPanel.Visibility = Visibility.Visible; return;
         }
         child.WindowIdentityTextBlock.Text = $"{child._viewer.HostName ?? code} · GallineroDesk";
         child.Title = child.WindowIdentityTextBlock.Text;
-        child.Show();
+        await SyncSessionVisibilityAsync();
         if (_rememberConnection.IsChecked == true && !string.IsNullOrEmpty(connectionPassword)) ConnectionSecretStore.Save(code, connectionPassword);
         child.ViewerUnattendedPasswordBox.Clear(); child.ViewerTotpTextBox.Clear();
         ShowConnectionStatus("Conectado. Puedes abrir otra sesión con otro código.");
@@ -112,7 +109,7 @@ public partial class MainWindow
             _previews[window] = preview; panel.Children.Add(preview);
             panel.Children.Add(new TextBlock { Text = window._viewer.IsConnected ? "Conectado" : "Sin conexión", Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 0, 0, 8) });
             var open = new Button { Content = "Abrir sesión", HorizontalAlignment = HorizontalAlignment.Left };
-            open.Click += (_, _) => window.RestoreMainWindow(); panel.Children.Add(open);
+            open.Click += (_, _) => SessionTabs.SelectedItem = _sessionTabs.GetValueOrDefault(window); panel.Children.Add(open);
             WorkspaceCardsPanel.Children.Add(new Border { Width = 274, Padding = new Thickness(14), Margin = new Thickness(0, 0, 12, 12), Background = (Brush)FindResource("CardBrush"), BorderBrush = (Brush)FindResource("CardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Child = panel });
         }
     }
@@ -122,7 +119,7 @@ public partial class MainWindow
         var targets = SelectedWindows.ToArray();
         if (targets.Length == 0) { ToastWindow.Notify("Selecciona los equipos", "Marca las sesiones que deben recibir el archivo."); return; }
         var picker = new Microsoft.Win32.OpenFileDialog { Title = "Enviar archivo a los equipos seleccionados" };
-        if (picker.ShowDialog(this) != true) return;
+        if (picker.ShowDialog(DialogOwner) != true) return;
         using var limit = new SemaphoreSlim(3);
         await Task.WhenAll(targets.Select(async target =>
         {
@@ -201,20 +198,19 @@ public partial class MainWindow
             _settings.CloseToTray = CloseToTrayCheckBox.IsChecked == true;
             SettingsStore.Save(_settings); _viewer.DisplayName = name;
             if (_host is not null) _host.DisplayName = name;
-            WindowIdentityTextBlock.Text = $"GallineroDesk · {name}";
+            WindowIdentityTextBlock.Text = $"GallineroDesk {UpdateService.DisplayVersion} · {name}";
             ToastWindow.Notify("Preferencias guardadas", "El nombre se aplicará a las nuevas sesiones. La recepción de archivos ya usa tus preferencias.");
         }
         catch (Exception error) { ToastWindow.Notify("No se pudieron guardar las preferencias", error.Message, error: true); }
     }
     private async void WakeSelectedDevice_Click(object sender, RoutedEventArgs e)
     {
-        try { await WakeOnLan.SendAsync(DeviceMacTextBox.Text, _selectedDevice?.BroadcastAddress ?? "255.255.255.255"); ToastWindow.Notify("Señal de encendido enviada", "El equipo responderá si tiene Wake-on-LAN habilitado y su adaptador recibe alimentación."); }
-        catch (Exception error) { ToastWindow.Notify("No se pudo enviar la señal", error.Message, error: true); }
+        await WakeDeviceAsync(_selectedDevice?.Code ?? DeviceCodeTextBox.Text);
     }
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
     {
         var picker = new Microsoft.Win32.SaveFileDialog { Title = "Guardar diagnóstico de GallineroDesk", Filter = "Archivo ZIP|*.zip", FileName = $"GallineroDesk-diagnostico-{DateTime.Now:yyyyMMdd-HHmm}.zip" };
-        if (picker.ShowDialog(this) != true) return;
+        if (picker.ShowDialog(DialogOwner) != true) return;
         try { DiagnosticsExporter.Export(picker.FileName, _settings, _host?.Participants.Count ?? 0, _sessionWindows.Count); ToastWindow.Notify("Diagnóstico guardado", "Incluye versiones, configuración no confidencial y eventos. No contiene contraseñas, identidades privadas ni pantallas."); }
         catch (Exception error) { ToastWindow.Notify("No se pudo guardar el diagnóstico", error.Message, error: true); }
     }

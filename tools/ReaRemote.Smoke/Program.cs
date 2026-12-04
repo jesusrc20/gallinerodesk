@@ -4,6 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--network-workspace", StringComparer.OrdinalIgnoreCase))
+{
+    await NetworkWorkspaceSmoke.RunAsync(); return;
+}
+
 if (args.Contains("--password-auth", StringComparer.OrdinalIgnoreCase))
 {
     await PasswordAuthenticationSmoke.RunAsync(); return;

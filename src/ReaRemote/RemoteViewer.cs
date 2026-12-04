@@ -353,6 +353,8 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 return response;
             }
 
+            timeoutToken.ThrowIfCancellationRequested();
+
             if (passwordAuthentication)
             {
                 HostTrust.TrustPasswordAuthenticated(code, knownFingerprint, observedFingerprint);

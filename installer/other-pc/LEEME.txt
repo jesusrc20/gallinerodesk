@@ -10,11 +10,21 @@ GALLINERODESK {{VERSION}} · WINDOWS X64 · RED LOCAL
    Ajustes y seguridad > Acceso desatendido. Con contraseña válida no
    necesita aceptar. No se pide 2FA.
 
-Actualiza ambas PCs a 0.13 o posterior. La lista busca equipos sin conocer
+Actualiza ambas PCs a 0.14 o posterior. La lista busca equipos sin conocer
 su código, se renueva cada 15 segundos y tiene un botón Actualizar.
 Los equipos que dejan de responder desaparecen en unos 45 segundos.
 La estrella permite guardar un favorito. No se accede a una pantalla
 ni se reciben permisos solo por aparecer en la lista.
+
+Inicio permanece como pestaña fija. Cada conexión abre otra pestaña dentro
+de la misma ventana. Puedes cambiar de equipo o cerrar una pestaña sin
+cerrar las demás conexiones. Las contraseñas se introducen en su pestaña.
+Libreta, Permisos, Chat y Acciones están en la barra superior. Las acciones
+abren diálogos individuales; ya no hay barra lateral ni guía visible.
+Permisos permite un perfil predeterminado y otro por equipo autenticado.
+Un equipo guardado necesita conectarse una vez antes de asignarle un perfil
+propio; no se confía solo en su nombre o código. Reconecta las sesiones
+activas después de cambiar sus permisos.
 
 ARCHIVOS, CHAT Y VARIOS EQUIPOS
 
@@ -43,8 +53,10 @@ Salir de GallineroDesk, en la bandeja, lo termina completamente.
 Pausar acceso impide nuevas conexiones. Las preferencias permiten cambiar
 la permanencia en bandeja y el inicio con Windows.
 
-Wake-on-LAN usa la MAC guardada del equipo: necesita soporte y configuración
-en BIOS/UEFI y tarjeta de red. No enciende una PC desconectada de la corriente.
+Encender equipo aprende automáticamente sus datos de Wake-on-LAN. No tienes
+que escribir la MAC: debe haber sido detectado encendido una vez. Necesita
+soporte y configuración en BIOS/UEFI y tarjeta de red. No enciende una PC
+desconectada de la corriente ni descubre equipos apagados desconocidos.
 El programa no recibe conexiones antes de iniciar sesión en Windows ni
 controla UAC, la pantalla de credenciales o equipos sin monitor virtual.
 
@@ -71,6 +83,15 @@ su identidad guardada. No necesitas copiar huellas ni identificaciones.
 La contraseña que ya tenías sigue funcionando; no se requiere cambiarla.
 Se corrige solo ese equipo, sin borrar contraseñas ni favoritos.
 No borres todas las identidades ni copies archivos de configuración.
+
+Revisar red distingue disponibilidad local de recepción comprobada desde
+otra PC. El estado verde requiere una recepción reciente o sesión entrante;
+no garantiza conectividad desde todas las redes. El diagnóstico muestra
+el perfil de Windows y las reglas detectadas. Permitir GallineroDesk en
+red privada y dominio pide autorización de administrador de Windows y
+limita las reglas a esta aplicación y la subred local. No desactiva el
+firewall ni abre puertos del router. Las tarjetas avisan si hay respuesta
+al descubrimiento pero la conexión TCP necesita revisión.
 
 Las PCs deben compartir subred y poder comunicarse. Redes de invitados,
 aislamiento Wi-Fi o VLAN pueden impedir la búsqueda. Si Windows solicita
