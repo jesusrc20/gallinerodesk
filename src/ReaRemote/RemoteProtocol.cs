@@ -48,7 +48,9 @@ internal enum MessageType : byte
     NetworkProbe = 40,
     NetworkProbeResult = 41,
     NetworkDirectory = 42,
-    NetworkDirectoryResult = 43
+    NetworkDirectoryResult = 43,
+    LocalBridge = 44,
+    LocalBridgeResult = 45
 }
 
 internal enum PerformanceMode

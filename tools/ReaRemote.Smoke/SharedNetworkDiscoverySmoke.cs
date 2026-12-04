@@ -45,6 +45,11 @@ internal static class SharedNetworkDiscoverySmoke
         foreach (var forbidden in new[] { "8.8.8.8", "127.0.0.1", "169.254.10.1", "224.0.0.1", "::1", "0.0.0.0" })
             Require(LocalDiscovery.ReadEndpoint(LocalDiscovery.NeighborReply(target with { Address = IPAddress.Parse(forbidden) }, validNonce), IPAddress.Loopback, validNonce, true) is null, "Aceptó un destino no privado: " + forbidden);
         var validReply = LocalDiscovery.NeighborReply(target, validNonce);
+        var bridgeReply = LocalDiscovery.ReadEndpoint(LocalDiscovery.NeighborReply(target, validNonce, 51234, new string('A', 64)), IPAddress.Loopback, validNonce, true);
+        Require(bridgeReply?.Gateway is { Port: 51234 } route && route.Address.Equals(IPAddress.Loopback) && route.Fingerprint == new string('A', 64) && bridgeReply.Fingerprint == fingerprint,
+            "El anuncio mezcló el puerto o el certificado del puente con los del destino.");
+        Require(LocalDiscovery.ReadEndpoint(LocalDiscovery.NeighborReply(target, validNonce, 80, new string('A', 64)), IPAddress.Loopback, validNonce, true)?.Gateway is null,
+            "Aceptó un puerto de puente no permitido.");
         Require(LocalDiscovery.ReadEndpoint(validReply, IPAddress.Loopback, validNonce, false) is null &&
             LocalDiscovery.ReadEndpoint(validReply, IPAddress.Loopback, new string('E', 32), true) is null &&
             LocalDiscovery.ReadEndpoint(validReply, IPAddress.Parse("198.51.100.20"), validNonce, true) is null &&

@@ -26,7 +26,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'Fallo la compilacion.' }
     & $dotnet run --project (Join-Path $projectRoot 'tools\ReaRemote.Smoke\ReaRemote.Smoke.csproj') -c Release --no-build -- --install-video
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el motor oficial para sus pruebas.' }
-    foreach ($suite in @('--local-code','--network-workspace','--password-auth','--identity-trust','--updates','--demo','--collaboration','--native-video')) {
+    foreach ($suite in @('--local-code','--local-bridge','--network-workspace','--password-auth','--identity-trust','--updates','--demo','--collaboration','--native-video')) {
         & $dotnet run --project (Join-Path $projectRoot 'tools\ReaRemote.Smoke\ReaRemote.Smoke.csproj') -c Release --no-build -- $suite
         if ($LASTEXITCODE -ne 0) { throw "Fallo la prueba $suite." }
     }

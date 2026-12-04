@@ -10,7 +10,7 @@ GALLINERODESK {{VERSION}} · WINDOWS X64 · RED LOCAL
    Ajustes y seguridad > Acceso desatendido. Con contraseña válida no
    necesita aceptar. No se pide 2FA.
 
-Actualiza ambas PCs a 0.14.3 o posterior. La lista busca equipos sin conocer
+Actualiza todas las PCs a 0.15.0 o posterior. La lista busca equipos sin conocer
 su código, se renueva cada 15 segundos y tiene un botón Actualizar.
 Los equipos que dejan de responder desaparecen en unos 45 segundos.
 La estrella permite guardar un favorito. No se accede a una pantalla
@@ -97,14 +97,20 @@ Con Wi-Fi compartido, actualiza también GallineroDesk en la PC que comparte
 la conexión y mantenlo activo, incluso en la bandeja. Comparte automáticamente
 los equipos detectados entre sus conexiones locales, sin cuentas ni ajustes.
 Las tarjetas muestran Red compartida cuando se encuentran por esa vía.
-La pantalla y los archivos viajan directamente entre los equipos; no hay un
-relay de sesiones. Las PCs necesitan una ruta TCP permitida entre ellas.
+La conexión usa acceso directo o un puente local automáticamente. La pantalla,
+el chat y los archivos siguen cifrados entre los equipos; la PC intermedia
+solo transporta esos datos y no recibe la contraseña ni accede a su contenido.
+No hay que configurar el puente: basta mantener GallineroDesk activo en una
+PC que alcance a ambos extremos, por ejemplo la que comparte Internet.
+Esa PC debe permanecer encendida durante las sesiones que transporta.
 El descubrimiento usa una caché breve y un solo salto, sin barridos de IP.
 También consulta por TCP/TLS a la puerta de enlace local cuando UDP no
 responde. Los errores de puertos UDP cerrados no detienen el descubrimiento.
 Redes de invitados, aislamiento Wi-Fi o VLAN pueden impedir la conexión.
-Compartir Internet no garantiza acceso en ambos sentidos; las conexiones
-entrantes a la laptop pueden quedar limitadas por el NAT del punto de acceso.
+El enlace local permite entrar a una laptop detrás del NAT del punto de
+acceso cuando la PC intermedia alcanza a ambos equipos. Si no hay ninguna
+ruta permitida entre ellos ni una PC de enlace alcanzable, hay que resolver
+el aislamiento de red. No se encadenan puentes ni se usa Internet.
 Si Windows solicita
 acceso de red, permite GallineroDesk en la red privada de confianza.
 Se usa UDP 49151 y TCP elegido automáticamente, normalmente 49152.

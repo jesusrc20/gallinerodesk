@@ -81,6 +81,8 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
     public event Action<AuthorizedController>? ControllerAuthorized;
     public event Action<string>? NetworkProbeReceived;
     public Func<IPAddress, CancellationToken, Task<IReadOnlyList<LocalDeviceEndpoint>>>? LocalDirectoryProvider { get; set; }
+    public Func<IPAddress, string, string, CancellationToken, Task<LocalDeviceEndpoint?>>? LocalBridgeResolver { get; set; }
+    public bool IsBridging { get; private set; }
     public int LocalDirectoryPort { get; set; } = 49152;
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public string? ControllerFingerprint { get; private set; }
@@ -422,12 +424,50 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
             var peers = await LocalDirectoryProvider(peer.Address, handshakeTimeout.Token).ConfigureAwait(false);
             var devices = new List<DiscoveryMessage>();
             if (request.Code is null || request.Code == _identity!.Code)
-                devices.Add(new(LocalDiscovery.Protocol, "found", _identity!.Code, request.Nonce, LocalDirectoryPort, _identity.Fingerprint, LocalDiscovery.CleanName(HostName), 6, PasswordRegistrationProvider() is not null));
+                devices.Add(new(LocalDiscovery.Protocol, "found", _identity!.Code, request.Nonce, LocalDirectoryPort, _identity.Fingerprint, LocalDiscovery.CleanName(HostName), 7, PasswordRegistrationProvider() is not null));
             devices.AddRange(peers.Where(d => d.DiscoveredVia is null && LocalDiscovery.IsPrivateAddress(d.Address) &&
                 (request.Code is null || request.Code == d.Code)).Take(64).Select(d =>
-                new DiscoveryMessage(LocalDiscovery.Protocol, "neighbor", d.Code, request.Nonce, d.Port, d.Fingerprint, LocalDiscovery.CleanName(d.Name), d.Version, d.PasswordEnabled, d.Sessions, d.MacAddress, Address: d.Address.ToString())));
+                new DiscoveryMessage(LocalDiscovery.Protocol, "neighbor", d.Code, request.Nonce, d.Port, d.Fingerprint, LocalDiscovery.CleanName(d.Name), d.Version, d.PasswordEnabled, d.Sessions, d.MacAddress, Address: d.Address.ToString(), GatewayPort: LocalBridgeResolver is null ? 0 : LocalDirectoryPort, GatewayFingerprint: LocalBridgeResolver is null ? null : _identity!.Fingerprint)));
             await RemoteProtocol.WriteJsonAsync(stream, MessageType.NetworkDirectoryResult, new NetworkDirectoryResult(request.Nonce, devices.ToArray()), handshakeTimeout.Token).ConfigureAwait(false);
             NetworkProbeReceived?.Invoke(endpoint); return;
+        }
+        if (helloMessage?.Type == MessageType.LocalBridge)
+        {
+            var request = RemoteProtocol.ReadJson<LocalBridgeRequest>(helloMessage);
+            if (request.Nonce is not { Length: 32 } || !request.Nonce.All(Uri.IsHexDigit) || !LocalDiscovery.ValidCode(request.Code) || !UpdateClient.IsHash(request.Fingerprint) ||
+                !IPEndPoint.TryParse(endpoint, out var peer) || !LocalDiscovery.IsLocalAddress(peer.Address) ||
+                (!LocalDiscovery.IsPrivateAddress(peer.Address) && !IPAddress.IsLoopback(peer.Address))) return;
+            TcpClient? target = null;
+            try
+            {
+                var destination = LocalBridgeResolver is null ? null : await LocalBridgeResolver(peer.Address, request.Code, SessionIdentity.NormalizeFingerprint(request.Fingerprint), handshakeTimeout.Token).ConfigureAwait(false);
+                // The request contains no IP or port. Only a directly discovered
+                // private LAN endpoint with this code and identity may be used.
+                if (destination is null || destination.Code != request.Code || destination.Fingerprint != SessionIdentity.NormalizeFingerprint(request.Fingerprint) ||
+                    destination.DiscoveredVia is not null || destination.Gateway is not null || destination.AlternateGateways?.Count > 0 || !LocalDiscovery.IsPrivateAddress(destination.Address) ||
+                    !LocalDiscovery.IsLocalAddress(destination.Address) || destination.Port is < 1024 or > 65535 ||
+                    (LocalDiscovery.IsOwnAddress(destination.Address) && destination.Port == LocalDirectoryPort))
+                { await RemoteProtocol.WriteJsonAsync(stream, MessageType.LocalBridgeResult, new LocalBridgeResult(request.Nonce, false, "El puente no encuentra ese equipo activo con la identidad indicada."), handshakeTimeout.Token); return; }
+                target = new TcpClient { NoDelay = true };
+                using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(handshakeTimeout.Token);
+                connectTimeout.CancelAfter(TimeSpan.FromSeconds(3));
+                await target.ConnectAsync(destination.Address, destination.Port, connectTimeout.Token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is SocketException or IOException or OperationCanceledException)
+            {
+                target?.Dispose();
+                if (!handshakeTimeout.IsCancellationRequested)
+                    await RemoteProtocol.WriteJsonAsync(stream, MessageType.LocalBridgeResult, new LocalBridgeResult(request.Nonce, false, "No se pudo alcanzar el destino desde el puente local."), handshakeTimeout.Token);
+                return;
+            }
+            using (target)
+            {
+                await RemoteProtocol.WriteJsonAsync(stream, MessageType.LocalBridgeResult, new LocalBridgeResult(request.Nonce, true, "Puente local listo; verifica el destino."), handshakeTimeout.Token);
+                IsBridging = true; NetworkProbeReceived?.Invoke(endpoint);
+                try { await LocalBridge.CopyAsync(stream, target.GetStream(), serverCancellation).ConfigureAwait(false); }
+                finally { IsBridging = false; }
+            }
+            return;
         }
         StatusChanged?.Invoke("TLS extremo a extremo establecido.");
         var passwordAuthenticated = false;

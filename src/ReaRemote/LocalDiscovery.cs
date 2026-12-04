@@ -6,8 +6,8 @@ using System.Text.Json;
 
 namespace ReaRemote;
 
-internal sealed record LocalDeviceEndpoint(string Code, IPAddress Address, int Port, string Fingerprint, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0, string? MacAddress = null, IPAddress? DiscoveredVia = null);
-internal sealed record DiscoveryMessage(string Protocol, string Type, string Code, string Nonce, int Port = 0, string? Fingerprint = null, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0, string? MacAddress = null, bool IncludeNeighbors = false, string? Address = null);
+internal sealed record LocalDeviceEndpoint(string Code, IPAddress Address, int Port, string Fingerprint, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0, string? MacAddress = null, IPAddress? DiscoveredVia = null, LocalGatewayEndpoint? Gateway = null, IReadOnlyList<LocalGatewayEndpoint>? AlternateGateways = null);
+internal sealed record DiscoveryMessage(string Protocol, string Type, string Code, string Nonce, int Port = 0, string? Fingerprint = null, string Name = "", int Version = 1, bool PasswordEnabled = false, int Sessions = 0, string? MacAddress = null, bool IncludeNeighbors = false, string? Address = null, int GatewayPort = 0, string? GatewayFingerprint = null);
 
 internal static class LocalDiscovery
 {
@@ -39,14 +39,24 @@ internal static class LocalDiscovery
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         var query = JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, code is null ? "scan" : "find", code ?? "000000000", nonce, IncludeNeighbors: includeNeighbors), JsonOptions);
         var results = new Dictionary<string, LocalDeviceEndpoint>(StringComparer.Ordinal);
-        var directories = includeNeighbors && (destinations is null || directoryGateways is not null)
-            ? QueryDirectoriesAsync(code, directoryGateways ?? GatewayAddresses().Select(a => new IPEndPoint(a, 49152)), deadline.Token)
+        var directoryTargets = includeNeighbors && (destinations is null || directoryGateways is not null)
+            ? (directoryGateways ?? DirectoryTargets()).Distinct().Take(4).ToArray() : [];
+        var queriedDirectories = directoryTargets.ToHashSet();
+        var peerDirectories = new List<Task<IReadOnlyList<LocalDeviceEndpoint>>>();
+        var directories = directoryTargets.Length > 0
+            ? QueryDirectoriesAsync(code, directoryTargets, deadline.Token)
             : Task.FromResult<IReadOnlyList<LocalDeviceEndpoint>>([]);
         void Remember(LocalDeviceEndpoint endpoint)
         {
             if (code is not null && endpoint.Code != code) return;
             var key = $"{endpoint.Code}/{endpoint.Fingerprint}/{endpoint.Address}";
-            if (!results.TryGetValue(key, out var previous) || previous.DiscoveredVia is not null) results[key] = endpoint;
+            if (!results.TryGetValue(key, out var previous)) results[key] = endpoint;
+            else
+            {
+                var routes = new[] { previous.Gateway, endpoint.Gateway }.Concat(previous.AlternateGateways ?? []).Concat(endpoint.AlternateGateways ?? []).OfType<LocalGatewayEndpoint>().Distinct().Take(4).ToArray();
+                var preferred = previous.DiscoveredVia is null ? previous : endpoint;
+                results[key] = preferred with { Gateway = routes.FirstOrDefault(), AlternateGateways = routes.Skip(1).ToArray() };
+            }
         }
         try
         {
@@ -61,23 +71,41 @@ internal static class LocalDiscovery
                 var endpoint = ReadEndpoint(packet.Buffer, packet.RemoteEndPoint.Address, nonce, includeNeighbors);
                 if (endpoint is null || (code is not null && endpoint.Code != code)) continue;
                 Remember(endpoint);
+                // At most two directly discovered peers can also supply a LAN
+                // roster. This covers Wi-Fi peer isolation with a reachable
+                // wired helper, without making every PC broadcast every roster.
+                var peerDirectory = new IPEndPoint(endpoint.Address, endpoint.Port);
+                if (includeNeighbors && destinations is null && endpoint.DiscoveredVia is null && endpoint.Version >= 7 &&
+                    !IsOwnAddress(endpoint.Address) && peerDirectories.Count < 2 && queriedDirectories.Add(peerDirectory))
+                    peerDirectories.Add(ReadDirectorySafeAsync(peerDirectory, code, deadline.Token, endpoint.Fingerprint));
             }
         }
         catch (SocketException) { /* Keep any UDP replies and the independent TCP directory result. */ }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
         foreach (var endpoint in await directories.ConfigureAwait(false)) Remember(endpoint);
+        foreach (var endpoint in (await Task.WhenAll(peerDirectories).ConfigureAwait(false)).SelectMany(d => d)) Remember(endpoint);
         cancellationToken.ThrowIfCancellationRequested();
         return results.Values.OrderBy(d => d.DiscoveredVia is not null).ToArray();
     }
 
     private static async Task<IReadOnlyList<LocalDeviceEndpoint>> QueryDirectoriesAsync(string? code, IEnumerable<IPEndPoint> gateways, CancellationToken token)
     {
-        var tasks = gateways.Distinct().Take(4).Select(async gateway =>
-        {
-            try { return await NetworkReadiness.ReadDirectoryAsync(gateway, code, token).ConfigureAwait(false); }
-            catch (Exception error) when (error is SocketException or System.IO.IOException or System.Security.Authentication.AuthenticationException or JsonException or OperationCanceledException) { return (IReadOnlyList<LocalDeviceEndpoint>)[]; }
-        });
+        var tasks = gateways.Distinct().Take(4).Select(gateway => ReadDirectorySafeAsync(gateway, code, token));
         return (await Task.WhenAll(tasks).ConfigureAwait(false)).SelectMany(d => d).Take(256).ToArray();
+    }
+
+    private static async Task<IReadOnlyList<LocalDeviceEndpoint>> ReadDirectorySafeAsync(IPEndPoint gateway, string? code, CancellationToken token, string? fingerprint = null)
+    {
+        try { return await NetworkReadiness.ReadDirectoryAsync(gateway, code, token, fingerprint).ConfigureAwait(false); }
+        catch (Exception error) when (error is SocketException or System.IO.IOException or System.Security.Authentication.AuthenticationException or JsonException or OperationCanceledException) { return []; }
+    }
+
+    private static IEnumerable<IPEndPoint> DirectoryTargets()
+    {
+        foreach (var gateway in GatewayAddresses()) yield return new(gateway, 49152);
+        foreach (var saved in DeviceBookStore.Load().Take(32))
+            if (IPAddress.TryParse(saved.LocalHost, out var address) && IsPrivateAddress(address) && IsLocalAddress(address) && !IsOwnAddress(address) && saved.LocalPort is >= 1024 and <= 65535)
+                yield return new(address, saved.LocalPort);
     }
 
     internal static UdpClient CreateSocket(IPEndPoint endpoint)
@@ -110,19 +138,22 @@ internal static class LocalDiscovery
         if (reply is null || reply.Nonce != nonce || reply.Port is < 1024 or > 65535 || !UpdateClient.IsHash(reply.Fingerprint)) return null;
         var address = sender;
         IPAddress? via = null;
+        LocalGatewayEndpoint? gateway = null;
         if (reply.Type == "neighbor" && includeNeighbors)
         {
             // The directory is only a hint from a directly attached LAN peer.
             // TLS and the usual password/consent still authenticate the target.
             if ((!IsPrivateAddress(sender) && !IPAddress.IsLoopback(sender)) || !IPAddress.TryParse(reply.Address, out var routed) || !IsPrivateAddress(routed)) return null;
             address = routed; via = sender;
+            if (reply.GatewayPort is >= 1024 and <= 65535 && UpdateClient.IsHash(reply.GatewayFingerprint))
+                gateway = new(sender, reply.GatewayPort, SessionIdentity.NormalizeFingerprint(reply.GatewayFingerprint!));
         }
         else if (reply.Type != "found") return null;
-        return new(reply.Code, address, reply.Port, SessionIdentity.NormalizeFingerprint(reply.Fingerprint!), CleanName(reply.Name), Math.Clamp(reply.Version, 1, 100), reply.PasswordEnabled, Math.Clamp(reply.Sessions, 0, 16), WakeTargetStore.ValidMac(reply.MacAddress) ? reply.MacAddress : null, via);
+        return new(reply.Code, address, reply.Port, SessionIdentity.NormalizeFingerprint(reply.Fingerprint!), CleanName(reply.Name), Math.Clamp(reply.Version, 1, 100), reply.PasswordEnabled, Math.Clamp(reply.Sessions, 0, 16), WakeTargetStore.ValidMac(reply.MacAddress) ? reply.MacAddress : null, via, gateway);
     }
 
-    internal static byte[] NeighborReply(LocalDeviceEndpoint endpoint, string nonce) => JsonSerializer.SerializeToUtf8Bytes(
-        new DiscoveryMessage(Protocol, "neighbor", endpoint.Code, nonce, endpoint.Port, endpoint.Fingerprint, CleanName(endpoint.Name), endpoint.Version, endpoint.PasswordEnabled, endpoint.Sessions, endpoint.MacAddress, Address: endpoint.Address.ToString()), JsonOptions);
+    internal static byte[] NeighborReply(LocalDeviceEndpoint endpoint, string nonce, int gatewayPort = 0, string? gatewayFingerprint = null) => JsonSerializer.SerializeToUtf8Bytes(
+        new DiscoveryMessage(Protocol, "neighbor", endpoint.Code, nonce, endpoint.Port, endpoint.Fingerprint, CleanName(endpoint.Name), endpoint.Version, endpoint.PasswordEnabled, endpoint.Sessions, endpoint.MacAddress, Address: endpoint.Address.ToString(), GatewayPort: gatewayPort, GatewayFingerprint: gatewayFingerprint), JsonOptions);
 
     internal static string CleanName(string? name) => new((name ?? "").Where(c => !char.IsControl(c) && c is not ('\u202a' or '\u202b' or '\u202d' or '\u202e' or '\u202c' or '\u2066' or '\u2067' or '\u2068' or '\u2069')).Take(64).ToArray());
 
@@ -139,7 +170,7 @@ internal static class LocalDiscovery
     }
 
     internal static byte[] Reply(string code, string nonce, int port, string fingerprint, string name = "", bool passwordEnabled = false, int sessions = 0, string? macAddress = null) =>
-        JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, "found", code, nonce, port, fingerprint, CleanName(name), 6, passwordEnabled, sessions, macAddress), JsonOptions);
+        JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, "found", code, nonce, port, fingerprint, CleanName(name), 7, passwordEnabled, sessions, macAddress), JsonOptions);
     internal static bool ValidCode(string? code) => code is { Length: 9 } && code.All(char.IsAsciiDigit);
 
     private static IEnumerable<(IPAddress Address, IPAddress Mask)> Interfaces()
@@ -254,7 +285,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
                 catch (SocketException) when (!_cancellation.IsCancellationRequested) { /* A peer may leave the Wi-Fi. */ }
                 _directoryTasks.RemoveAll(t => t.IsCompleted);
                 if (message.IncludeNeighbors && _directory is not null && _directoryTasks.Count < 4 &&
-                    (_explicitDirectory || (LocalDiscovery.CanShareDiscovery && !LocalDiscovery.IsOwnAddress(packet.RemoteEndPoint.Address))) &&
+                    (_explicitDirectory || ((LocalDiscovery.CanShareDiscovery || (message.Type == "find" && message.Code != code)) && !LocalDiscovery.IsOwnAddress(packet.RemoteEndPoint.Address))) &&
                     (LocalDiscovery.IsPrivateAddress(packet.RemoteEndPoint.Address) || (_explicitDirectory && IPAddress.IsLoopback(packet.RemoteEndPoint.Address))))
                 {
                     // A client sends the same nonce via broadcast and its gateway.
@@ -263,7 +294,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
                     if (directoryRequests.TryGetValue(key, out var seen) && now - seen < 10) continue;
                     if (directoryRequests.Count >= 256) directoryRequests.Clear();
                     directoryRequests[key] = now;
-                    _directoryTasks.Add(SendNeighborsAsync(code, message, packet.RemoteEndPoint));
+                    _directoryTasks.Add(SendNeighborsAsync(message, packet.RemoteEndPoint, tcpPort, fingerprint));
                 }
             }
         }
@@ -272,7 +303,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
         catch (SocketException) when (_cancellation.IsCancellationRequested) { }
     }
 
-    private async Task SendNeighborsAsync(string ownCode, DiscoveryMessage request, IPEndPoint peer)
+    private async Task SendNeighborsAsync(DiscoveryMessage request, IPEndPoint peer, int tcpPort, string fingerprint)
     {
         try
         {
@@ -285,7 +316,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
                     if (now != _budgetWindow) { _budgetWindow = now; _budgetCount = 0; }
                     if (++_budgetCount > 256) break;
                 }
-                await _socket.SendAsync(LocalDiscovery.NeighborReply(endpoint, request.Nonce), peer, _cancellation.Token).ConfigureAwait(false);
+                await _socket.SendAsync(LocalDiscovery.NeighborReply(endpoint, request.Nonce, tcpPort, fingerprint), peer, _cancellation.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
@@ -297,10 +328,19 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
     public async Task<IReadOnlyList<LocalDeviceEndpoint>> GetNeighborsAsync(IPAddress peer, CancellationToken token)
     {
         if (_directory is null || (!LocalDiscovery.IsPrivateAddress(peer) && !(_explicitDirectory && IPAddress.IsLoopback(peer))) ||
-            (!_explicitDirectory && (!LocalDiscovery.CanShareDiscovery || LocalDiscovery.IsOwnAddress(peer)))) return [];
+            (!_explicitDirectory && LocalDiscovery.IsOwnAddress(peer))) return [];
         var neighbors = await _directory.GetAsync(_cancellation.Token).WaitAsync(token).ConfigureAwait(false);
-        return neighbors.Where(d => d.DiscoveredVia is null && d.Code != _code && LocalDiscovery.IsPrivateAddress(d.Address) &&
-            !LocalDiscovery.ShareLocalSubnet(d.Address, peer)).Take(256).ToArray();
+        return neighbors.Where(d => d.DiscoveredVia is null && d.Code != _code && LocalDiscovery.IsPrivateAddress(d.Address)).Take(256).ToArray();
+    }
+
+    public async Task<LocalDeviceEndpoint?> ResolveBridgeTargetAsync(IPAddress peer, string code, string fingerprint, CancellationToken token)
+    {
+        if (_directory is null || !LocalDiscovery.IsLocalAddress(peer) || (!LocalDiscovery.IsPrivateAddress(peer) && !IPAddress.IsLoopback(peer))) return null;
+        var neighbors = await _directory.GetAsync(_cancellation.Token).WaitAsync(token).ConfigureAwait(false);
+        var matches = neighbors.Where(d => d.Code == code && d.DiscoveredVia is null && d.Gateway is null &&
+            LocalDiscovery.IsPrivateAddress(d.Address) && LocalDiscovery.IsLocalAddress(d.Address)).ToArray();
+        if (matches.Select(d => d.Fingerprint).Distinct().Skip(1).Any()) throw new System.IO.InvalidDataException("El código corresponde a más de una identidad en la red.");
+        return matches.FirstOrDefault(d => d.Fingerprint == fingerprint);
     }
 
     public async ValueTask DisposeAsync()

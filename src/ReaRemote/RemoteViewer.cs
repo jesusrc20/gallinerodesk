@@ -31,6 +31,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
     public string? HostName { get; private set; }
     public int ProtocolVersion { get; private set; }
     public string? MacAddress { get; private set; }
+    public bool UsingLocalBridge { get; private set; }
     public VideoSettings? PreferredVideoSettings { get; set; }
     public VideoHeader? ActiveVideo { get; private set; }
     public event Action<DecodedVideoFrame>? VideoFrameReceived;
@@ -107,24 +108,35 @@ internal sealed class RemoteViewer : IAsyncDisposable
     public Task<HelloResponse> ConnectDiscoveredAsync(LocalDeviceEndpoint endpoint, string code, ConnectionCredentials? credentials, CancellationToken cancellationToken)
     {
         if (endpoint.Code != code) throw new InvalidDataException("El código descubierto no coincide con el solicitado.");
-        return ConnectDirectAsync(endpoint.Address.ToString(), endpoint.Port, code, endpoint.Fingerprint, credentials, cancellationToken);
+        return ConnectDirectAsync(endpoint.Address.ToString(), endpoint.Port, code, endpoint.Fingerprint, credentials, cancellationToken, endpoint);
     }
 
-    private async Task<HelloResponse> ConnectDirectAsync(string host, int port, string code, string? fingerprint, ConnectionCredentials? credentials, CancellationToken cancellationToken)
+    private async Task<HelloResponse> ConnectDirectAsync(string host, int port, string code, string? fingerprint, ConnectionCredentials? credentials, CancellationToken cancellationToken, LocalDeviceEndpoint? discovered = null)
     {
         EnsureDisconnected();
         if (Interlocked.CompareExchange(ref _connecting, 1, 0) != 0) throw new InvalidOperationException("Ya hay una conexión en curso.");
-        var client = new TcpClient { NoDelay = true };
+        LocalTransport? transport = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(35));
         try
         {
-            await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
-            return await ConnectTransportAsync(client.GetStream(), client, code, fingerprint, credentials, timeout.Token).ConfigureAwait(false);
+            if (discovered is not null) transport = await LocalBridge.OpenAsync(discovered, timeout.Token).ConfigureAwait(false);
+            else
+            {
+                var client = new TcpClient { NoDelay = true };
+                try { await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false); }
+                catch { client.Dispose(); throw; }
+                transport = new(client.GetStream(), client, false);
+            }
+            UsingLocalBridge = transport.Bridged;
+            if (UsingLocalBridge) StatusChanged?.Invoke("Conectando mediante un enlace de tu red local…");
+            var response = await ConnectTransportAsync(transport.Stream, transport, code, fingerprint, credentials, timeout.Token).ConfigureAwait(false);
+            if (!response.Accepted) UsingLocalBridge = false;
+            return response;
         }
         catch
         {
-            client.Dispose();
+            UsingLocalBridge = false; transport?.Dispose();
             throw;
         }
         finally { Volatile.Write(ref _connecting, 0); }
@@ -635,6 +647,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
         Interlocked.Exchange(ref _writer, null)?.Dispose();
         Interlocked.Exchange(ref _stream, null)?.Dispose();
         Interlocked.Exchange(ref _transportOwner, null)?.Dispose();
+        UsingLocalBridge = false;
         Interlocked.Exchange(ref _audioPlayer, null)?.Dispose();
         cancellation?.Dispose();
         foreach (var pending in _pendingSystemCommands.Values)

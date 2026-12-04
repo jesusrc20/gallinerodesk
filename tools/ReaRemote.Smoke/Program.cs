@@ -4,6 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--local-bridge", StringComparer.OrdinalIgnoreCase))
+{
+    await LocalBridgeSmoke.RunAsync(); return;
+}
+
 if (args.Contains("--network-workspace", StringComparer.OrdinalIgnoreCase))
 {
     await NetworkWorkspaceSmoke.RunAsync(); return;

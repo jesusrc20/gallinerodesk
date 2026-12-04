@@ -37,6 +37,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     public event Action<AuthorizedController>? ControllerAuthorized;
     public event Action<string>? NetworkProbeReceived;
     public Func<IPAddress, CancellationToken, Task<IReadOnlyList<LocalDeviceEndpoint>>>? LocalDirectoryProvider { get; set; }
+    public Func<IPAddress, string, string, CancellationToken, Task<LocalDeviceEndpoint?>>? LocalBridgeResolver { get; set; }
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public Func<string, DesktopCommandMessage, Task<SystemCommandResponse>>? DesktopCommandRequested { get; set; }
     public event Action<string>? StatusChanged;
@@ -63,6 +64,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     }
     public bool IsRunning => _stop is not null || _legacyRelay?.IsRunning == true;
     public bool HasActiveSession => _connections.Values.Any(c => c.HasActiveSession) || _legacyRelay?.HasActiveSession == true;
+    public int BridgeConnections => _connections.Values.Count(c => c.IsBridging);
     public bool IsBusy { get { lock (_gate) return !_connections.IsEmpty || _legacyRelay?.IsBusy == true; } }
     public string SessionCode => _identity?.Code ?? PersistentDeviceIdentity.Code;
     public string Fingerprint => _identity?.Fingerprint ?? _legacyRelay?.Fingerprint ?? string.Empty;
@@ -100,7 +102,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     {
         var connection = new RemoteHostConnection
         {
-            PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio, LocalDirectoryProvider = LocalDirectoryProvider, LocalDirectoryPort = Port,
+            PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio, LocalDirectoryProvider = LocalDirectoryProvider, LocalDirectoryPort = Port, LocalBridgeResolver = LocalBridgeResolver,
             DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested, ConsentDecisionRequested = ConsentDecisionRequested,
             FileOffered = FileOffered, InvitationValidator = InvitationValidator,
             UnattendedValidator = UnattendedValidator, PasswordRegistrationProvider = PasswordRegistrationProvider, FrameCache = _frames,

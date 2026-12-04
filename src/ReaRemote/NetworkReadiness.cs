@@ -20,7 +20,7 @@ internal static class NetworkReadiness
 {
     public static string DescribeProfiles(int profiles) => profiles == 0 ? "sin determinar" : string.Join(", ", new[] { (Flag: 1, Name: "dominio"), (Flag: 2, Name: "privado"), (Flag: 4, Name: "público") }.Where(p => (profiles & p.Flag) != 0).Select(p => p.Name));
     public static bool HasLocalNetwork => NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork));
-    internal static async Task<IReadOnlyList<LocalDeviceEndpoint>> ReadDirectoryAsync(IPEndPoint gateway, string? code, CancellationToken token)
+    internal static async Task<IReadOnlyList<LocalDeviceEndpoint>> ReadDirectoryAsync(IPEndPoint gateway, string? code, CancellationToken token, string? expectedFingerprint = null)
     {
         if (!LocalDiscovery.IsLocalAddress(gateway.Address) || (!LocalDiscovery.IsPrivateAddress(gateway.Address) && !IPAddress.IsLoopback(gateway.Address))) throw new IOException("El directorio debe pertenecer a una puerta de enlace local.");
         using var client = new TcpClient { NoDelay = true };
@@ -29,7 +29,7 @@ internal static class NetworkReadiness
         // This channel only obtains untrusted discovery hints. It sends no
         // password, creates no session and never writes the trusted-host store.
         using var tls = new SslStream(client.GetStream(), false, (_, cert, _, _) =>
-        { gatewayFingerprint = cert?.GetCertHashString(HashAlgorithmName.SHA256); return gatewayFingerprint is not null; });
+        { gatewayFingerprint = cert?.GetCertHashString(HashAlgorithmName.SHA256); return gatewayFingerprint is not null && (expectedFingerprint is null || SessionIdentity.NormalizeFingerprint(gatewayFingerprint) == expectedFingerprint); });
         using var controller = ControllerIdentity.CreateCertificate();
         await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "GallineroDesk local directory", EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13, ClientCertificates = new X509CertificateCollection { controller }, CertificateRevocationCheckMode = X509RevocationMode.NoCheck }, token).ConfigureAwait(false);
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -49,12 +49,11 @@ internal static class NetworkReadiness
     }
     public static async Task<NetworkProbeResult> ProbeAsync(LocalDeviceEndpoint endpoint, CancellationToken cancellationToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); deadline.CancelAfter(TimeSpan.FromSeconds(3));
-        using var client = new TcpClient { NoDelay = true };
-        await client.ConnectAsync(endpoint.Address, endpoint.Port, deadline.Token).ConfigureAwait(false);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); deadline.CancelAfter(TimeSpan.FromSeconds(LocalBridge.CanUse(endpoint) ? 10 : 3));
+        using var transport = await LocalBridge.OpenAsync(endpoint, deadline.Token).ConfigureAwait(false);
         // This is only a reachability probe: untrusted metadata cannot create a
         // session, change host trust, grant permissions or receive credentials.
-        using var tls = new SslStream(client.GetStream(), false, (_, cert, _, _) => cert is not null && SessionIdentity.NormalizeFingerprint(cert.GetCertHashString(HashAlgorithmName.SHA256)) == endpoint.Fingerprint);
+        using var tls = new SslStream(transport.Stream, false, (_, cert, _, _) => cert is not null && SessionIdentity.NormalizeFingerprint(cert.GetCertHashString(HashAlgorithmName.SHA256)) == endpoint.Fingerprint);
         using var controller = ControllerIdentity.CreateCertificate();
         await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "GallineroDesk network probe", EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13, ClientCertificates = new X509CertificateCollection { controller }, CertificateRevocationCheckMode = X509RevocationMode.NoCheck }, deadline.Token).ConfigureAwait(false);
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));

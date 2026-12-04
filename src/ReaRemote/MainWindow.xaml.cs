@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
     }
 
-    private sealed record ViewerConnectionPlan(bool Relay, Uri? RelayUri, string Host, int Port, string Code, ConnectionCredentials Credentials);
+    private sealed record ViewerConnectionPlan(bool Relay, Uri? RelayUri, string Host, int Port, string Code, ConnectionCredentials Credentials, LocalDeviceEndpoint? Discovered = null);
     private sealed record PerformanceModeOption(string Name, PerformanceMode Mode);
     private sealed record DemoNetworkOption(string Name, DemoNetworkCondition Condition);
 
@@ -1683,7 +1683,9 @@ public partial class MainWindow : Window
                 await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
                 var response = plan.Relay
                     ? await _viewer.ConnectRelayAsync(plan.RelayUri!, null, plan.Code, plan.Credentials)
-                    : await _viewer.ConnectAsync(plan.Host, plan.Port, plan.Code, plan.Credentials);
+                    : plan.Discovered is not null
+                        ? await _viewer.ConnectDiscoveredAsync(await LocalDiscovery.FindAsync(plan.Code, cancellationToken) ?? plan.Discovered, plan.Code, plan.Credentials, cancellationToken)
+                        : await _viewer.ConnectAsync(plan.Host, plan.Port, plan.Code, plan.Credentials);
                 if (!response.Accepted)
                 {
                     continue;

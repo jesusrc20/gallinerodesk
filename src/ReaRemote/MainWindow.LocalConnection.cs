@@ -84,6 +84,7 @@ public partial class MainWindow
             _localVerification ? new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0) : null,
             () => _settings.DisplayName, () => UnattendedAccessStore.IsEnabled, () => active.Participants.Count);
         active.LocalDirectoryProvider = _localDiscovery.GetNeighborsAsync;
+        active.LocalBridgeResolver = _localDiscovery.ResolveBridgeTargetAsync;
     }
 
     private async Task RepairLocalDiscoveryAsync()
@@ -149,11 +150,11 @@ public partial class MainWindow
             ViewerHostTextBox.Text = endpoint.Address.ToString();
             ViewerPortTextBox.Text = endpoint.Port.ToString();
             RememberConnectedDevice(code);
-            _lastConnectionPlan = new ViewerConnectionPlan(false, null, endpoint.Address.ToString(), endpoint.Port, code, credentials);
+            _lastConnectionPlan = new ViewerConnectionPlan(false, null, endpoint.Address.ToString(), endpoint.Port, code, credentials, endpoint);
             RecordOutgoingHistory(code, "Red local · por código", "Conectado", response.GrantedPermissions);
             NavigationTabs.SelectedItem = ConnectTab;
             ApplyConnectedViewer(response, "red local · código único");
-            ShowConnectionStatus("Conectado al equipo " + code + ".");
+            ShowConnectionStatus("Conectado al equipo " + code + (_viewer.UsingLocalBridge ? " mediante enlace local cifrado." : "."));
             ViewerUnattendedPasswordBox.Clear(); QuickConnectionPasswordBox.Clear();
             if (_workspaceOwner is { } owner) await owner.SyncSessionVisibilityAsync();
         }
