@@ -44,7 +44,7 @@ public partial class MainWindow
         WindowIdentityTextBlock.Text = $"GallineroDesk {UpdateService.DisplayVersion} · {_settings.DisplayName}";
         Closing += DesktopWindow_Closing;
         Closed += (_, _) => { _floatingChat?.Exit(); _tray?.Dispose(); _participantOverlay?.Close(); _localPointerTracker?.Dispose(); };
-        Closed += (_, _) => { _fileBrowser?.Close(); _transfersWindow?.Close(); foreach (var child in _sessionWindows.ToArray()) { child._exitApplication = true; child.Close(); } };
+        Closed += (_, _) => { _fileBrowser?.Close(); _transfersWindow?.Close(); foreach (var child in _sessionWindows.ToArray()) { child._exitApplication = true; if (!child._windowClosed) child.Close(); } };
         StateChanged += async (_, _) =>
         {
             MaximizeWindowIcon.Data = System.Windows.Media.Geometry.Parse(WindowState == WindowState.Maximized ? "M3,1 L11,1 L11,9 M1,3 L9,3 L9,11 L1,11 Z" : "M1,1 L11,1 L11,11 L1,11 Z");
@@ -68,14 +68,27 @@ public partial class MainWindow
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void MaximizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
-    private void DesktopWindow_Closing(object? sender, CancelEventArgs e)
+    private async void DesktopWindow_Closing(object? sender, CancelEventArgs e)
     {
-        if (_exitApplication || _applyingUpdate || _tray is null || !_settings.CloseToTray) return;
-        e.Cancel = true; Hide();
-        ToastWindow.Notify("GallineroDesk sigue disponible", "Puedes recibir conexiones y mensajes con la ventana cerrada. Para terminar el programa usa Salir en la bandeja.", "Abrir", RestoreMainWindow);
+        if (!_exitApplication && !_applyingUpdate && _tray is not null && _settings.CloseToTray)
+        {
+            e.Cancel = true; Hide();
+            ToastWindow.Notify("GallineroDesk sigue disponible", "Puedes recibir conexiones y mensajes con la ventana cerrada. Para terminar el programa usa Salir en la bandeja.", "Abrir", RestoreMainWindow);
+            return;
+        }
+        if (_shutdownPrepared) return;
+        e.Cancel = true;
+        await PrepareShutdownAsync();
+        if (!_windowClosed) _ = Dispatcher.BeginInvoke(() => { if (!_windowClosed) Close(); });
     }
     internal void RestoreMainWindow() { if (_workspaceOwner is { } owner) { owner.RestoreMainWindow(); owner.SessionTabs.SelectedItem = owner._sessionTabs.GetValueOrDefault(this); return; } Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
-    private void ExitApplication() { _exitApplication = true; System.Windows.Application.Current.Shutdown(); }
+    private async void ExitApplication()
+    {
+        if (_exitingApplication) return;
+        _exitingApplication = true; _exitApplication = true;
+        await PrepareShutdownAsync();
+        System.Windows.Application.Current.Shutdown();
+    }
     private void ToggleFloatingChat_Click(object sender, RoutedEventArgs e) { if (ActiveSession is { } session) session.ToggleFloatingChat(); else ToggleFloatingChat(); }
     private void ToggleFloatingChat()
     {

@@ -88,6 +88,8 @@ public partial class MainWindow
             secondTabSession.ExitFullscreen();
             SessionTabs.SelectedItem = OverviewTab; await SyncSessionVisibilityAsync();
             RequireDemo(OverviewTab.IsSelected && firstTabSession._viewer.IsConnected && secondTabSession._viewer.IsConnected, "Volver a Inicio cerró conexiones en segundo plano.");
+            await firstTabSession.PrepareShutdownAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            RequireDemo(firstTabSession._shutdownPrepared && !firstTabSession._viewer.IsConnected && secondTabSession._viewer.IsConnected, "El cierre con una sesión activa bloqueó el dispatcher o cerró otro participante.");
             await CloseSessionTabAsync(firstTabSession); RequireDemo(secondTabSession._viewer.IsConnected && SessionTabs.Items.Count == 2 && SessionTabs.Items.Contains(OverviewTab), "Cerrar una pestaña cerró otra sesión o quitó Inicio.");
         }
         finally { await CloseSessionTabAsync(firstTabSession); await CloseSessionTabAsync(secondTabSession); }

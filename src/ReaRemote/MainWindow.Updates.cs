@@ -102,6 +102,7 @@ public partial class MainWindow
             await StopHostAsync();
             UpdateStatusTextBlock.Text = "Aplicando actualización. GallineroDesk se abrirá de nuevo en unos segundos…";
             UpdateService.StartInstaller(pending.Path, target, pending.Manifest.Sha256);
+            await PrepareShutdownAsync();
             System.Windows.Application.Current.Shutdown();
         }
         catch

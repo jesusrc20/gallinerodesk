@@ -52,12 +52,12 @@ public partial class MainWindow
             RequireDemo(_viewer.IsDemo, "No se pudo abrir una segunda demo.");
             await _viewer.DisconnectAsync();
             await File.WriteAllTextAsync(Path.Combine(directory, "demo-ui-result.txt"), "OK: escritorio renderizado, espacio de trabajo, F11, Escape, solo ver, chat, salida y segunda sesión.\n");
-            System.Windows.Application.Current.Shutdown(0);
+            await PrepareShutdownAsync(); System.Windows.Application.Current.Shutdown(0);
         }
         catch (Exception exception)
         {
             await File.WriteAllTextAsync(Path.Combine(directory, "demo-ui-result.txt"), exception.ToString());
-            System.Windows.Application.Current.Shutdown(1);
+            await PrepareShutdownAsync(); System.Windows.Application.Current.Shutdown(1);
         }
     }
 

@@ -55,6 +55,7 @@ public partial class MainWindow
             _settings.AvailableOnOpen = previousAvailability;
             HostPortTextBox.Text = previousPort;
             // Close while listening, to exercise normal shutdown without blocking the UI thread.
+            await PrepareShutdownAsync();
             System.Windows.Application.Current.Shutdown(exitCode);
         }
     }

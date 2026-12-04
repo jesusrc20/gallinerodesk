@@ -1732,30 +1732,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        try
-        {
-            _updatesCancellation.Cancel();
-            _updatesTimer?.Stop();
-            _localConnectionCancellation.Cancel();
-            _localDiscovery?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            _reconnectCancellation?.Cancel();
-            _clipboardTimer.Stop();
-            if (!_sessionWindow && !Environment.GetCommandLineArgs().Any(argument => argument.EndsWith("-verify", StringComparison.Ordinal)))
-            {
-                _settings.RelayUrl = RelayUrlTextBox.Text.Trim();
-                _settings.LocalPort = TryReadPort(HostPortTextBox.Text, out var savedPort) ? savedPort : _settings.LocalPort;
-                _settings.ShareAudio = ShareAudioCheckBox.IsChecked == true;
-                _settings.DefaultPermissions = ReadPermissionSettings();
-                _settings.UpdateManifestUrl = UpdateManifestTextBox.Text.Trim();
-                SettingsStore.Save(_settings);
-            }
-            StopRecording();
-            _viewer.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            _host?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-        catch
-        {
-        }
+        _windowClosed = true;
+        if (!_shutdownPrepared) _ = PrepareShutdownAsync();
         base.OnClosed(e);
     }
 }
