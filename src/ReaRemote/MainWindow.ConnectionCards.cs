@@ -123,6 +123,7 @@ public partial class MainWindow
     }
     private async Task RefreshDevicePresenceAsync()
     {
+        if (!Environment.GetCommandLineArgs().Any(a => a.EndsWith("-verify", StringComparison.Ordinal))) await RepairLocalDiscoveryAsync();
         if (_checkingDevicePresence || _sessionWindow || !IsVisible || WindowState == WindowState.Minimized || Environment.GetCommandLineArgs().Any(a => a.EndsWith("-verify", StringComparison.Ordinal))) return;
         _checkingDevicePresence = true;
         _networkScanStatus = "Buscando equipos disponibles…"; RefreshSavedCards();

@@ -80,6 +80,8 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
     public Func<string?, SessionPermissions?> PermissionsForController { get; set; } = ControllerPermissionStore.Default.GetPermissions;
     public event Action<AuthorizedController>? ControllerAuthorized;
     public event Action<string>? NetworkProbeReceived;
+    public Func<IPAddress, CancellationToken, Task<IReadOnlyList<LocalDeviceEndpoint>>>? LocalDirectoryProvider { get; set; }
+    public int LocalDirectoryPort { get; set; } = 49152;
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public string? ControllerFingerprint { get; private set; }
     public event Action<string>? StatusChanged;
@@ -409,6 +411,22 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
             var probe = RemoteProtocol.ReadJson<NetworkProbeRequest>(helloMessage);
             if (probe.Nonce is not { Length: 32 } || !probe.Nonce.All(Uri.IsHexDigit)) return;
             await RemoteProtocol.WriteJsonAsync(stream, MessageType.NetworkProbeResult, new NetworkProbeResult(probe.Nonce, _identity!.Code, HostName, _localMac), handshakeTimeout.Token);
+            NetworkProbeReceived?.Invoke(endpoint); return;
+        }
+        if (helloMessage?.Type == MessageType.NetworkDirectory)
+        {
+            var request = RemoteProtocol.ReadJson<NetworkDirectoryRequest>(helloMessage);
+            if (LocalDirectoryProvider is null || request.Nonce is not { Length: 32 } || !request.Nonce.All(Uri.IsHexDigit) ||
+                (request.Code is not null && !LocalDiscovery.ValidCode(request.Code)) || !IPEndPoint.TryParse(endpoint, out var peer) ||
+                !LocalDiscovery.IsLocalAddress(peer.Address)) return;
+            var peers = await LocalDirectoryProvider(peer.Address, handshakeTimeout.Token).ConfigureAwait(false);
+            var devices = new List<DiscoveryMessage>();
+            if (request.Code is null || request.Code == _identity!.Code)
+                devices.Add(new(LocalDiscovery.Protocol, "found", _identity!.Code, request.Nonce, LocalDirectoryPort, _identity.Fingerprint, LocalDiscovery.CleanName(HostName), 6, PasswordRegistrationProvider() is not null));
+            devices.AddRange(peers.Where(d => d.DiscoveredVia is null && LocalDiscovery.IsPrivateAddress(d.Address) &&
+                (request.Code is null || request.Code == d.Code)).Take(64).Select(d =>
+                new DiscoveryMessage(LocalDiscovery.Protocol, "neighbor", d.Code, request.Nonce, d.Port, d.Fingerprint, LocalDiscovery.CleanName(d.Name), d.Version, d.PasswordEnabled, d.Sessions, d.MacAddress, Address: d.Address.ToString())));
+            await RemoteProtocol.WriteJsonAsync(stream, MessageType.NetworkDirectoryResult, new NetworkDirectoryResult(request.Nonce, devices.ToArray()), handshakeTimeout.Token).ConfigureAwait(false);
             NetworkProbeReceived?.Invoke(endpoint); return;
         }
         StatusChanged?.Invoke("TLS extremo a extremo establecido.");

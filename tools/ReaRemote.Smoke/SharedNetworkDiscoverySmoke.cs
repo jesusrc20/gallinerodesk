@@ -8,9 +8,9 @@ internal static class SharedNetworkDiscoverySmoke
     public static async Task RunAsync()
     {
         const string gatewayCode = "333444555";
-        const string targetCode = "709660356";
+        const string targetCode = "987654321";
         var fingerprint = new string('B', 64);
-        var target = new LocalDeviceEndpoint(targetCode, IPAddress.Parse("172.28.25.20"), 49152, fingerprint, "PC destino", 4, true, 2);
+        var target = new LocalDeviceEndpoint(targetCode, IPAddress.Parse("10.42.0.20"), 49152, fingerprint, "PC destino", 4, true, 2);
         var scans = 0;
         await using var gateway = new LocalDiscoveryResponder(gatewayCode, 49152, new string('A', 64), new(IPAddress.Loopback, 0), neighbors: async ct =>
         {

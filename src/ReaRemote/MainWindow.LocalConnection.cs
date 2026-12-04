@@ -42,9 +42,7 @@ public partial class MainWindow
                         catch { await host.DisposeAsync(); throw; }
                     }
                     var active = _host ?? throw new InvalidOperationException("No se pudo iniciar la conexión local.");
-                    _localDiscovery = new LocalDiscoveryResponder(active.SessionCode, active.Port, active.Fingerprint,
-                        _localVerification ? new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0) : null,
-                        () => _settings.DisplayName, () => UnattendedAccessStore.IsEnabled, () => active.Participants.Count);
+                    StartLocalDiscovery(active);
                     HostPortTextBox.Text = active.Port.ToString();
                     ApplyStartedHost(string.Join("   ·   ", SessionIdentity.GetLocalIpv4Addresses().Select(address => $"{address}:{active.Port}")));
                     SetHostStartButtons(false);
@@ -78,6 +76,28 @@ public partial class MainWindow
             _changingAvailability = false;
             ToggleAvailabilityButton.IsEnabled = true;
         }
+    }
+
+    private void StartLocalDiscovery(RemoteHost active)
+    {
+        _localDiscovery = new LocalDiscoveryResponder(active.SessionCode, active.Port, active.Fingerprint,
+            _localVerification ? new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0) : null,
+            () => _settings.DisplayName, () => UnattendedAccessStore.IsEnabled, () => active.Participants.Count);
+        active.LocalDirectoryProvider = _localDiscovery.GetNeighborsAsync;
+    }
+
+    private async Task RepairLocalDiscoveryAsync()
+    {
+        if (_changingAvailability || _applyingUpdate || _sessionWindow || _localVerification || _host is not { IsRunning: true } active || _localDiscovery?.IsRunning == true) return;
+        _changingAvailability = true;
+        try
+        {
+            var stopped = _localDiscovery; _localDiscovery = null;
+            if (stopped is not null) { try { await stopped.DisposeAsync(); } catch (Exception) { /* Observe the failed receiver before replacing it. */ } }
+            if (ReferenceEquals(_host, active) && active.IsRunning) StartLocalDiscovery(active);
+        }
+        catch (Exception error) { StatusTextBlock.Text = "No se pudo reanudar el descubrimiento: " + error.Message; }
+        finally { _changingAvailability = false; UpdateReadiness(); }
     }
 
     private async void ToggleAvailabilityButton_Click(object sender, RoutedEventArgs e) => await SetAvailabilityAsync(_host is null);

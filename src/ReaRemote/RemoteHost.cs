@@ -36,6 +36,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     public Func<string?, SessionPermissions?> PermissionsForController { get; set; } = ControllerPermissionStore.Default.GetPermissions;
     public event Action<AuthorizedController>? ControllerAuthorized;
     public event Action<string>? NetworkProbeReceived;
+    public Func<IPAddress, CancellationToken, Task<IReadOnlyList<LocalDeviceEndpoint>>>? LocalDirectoryProvider { get; set; }
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public Func<string, DesktopCommandMessage, Task<SystemCommandResponse>>? DesktopCommandRequested { get; set; }
     public event Action<string>? StatusChanged;
@@ -99,7 +100,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     {
         var connection = new RemoteHostConnection
         {
-            PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio,
+            PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio, LocalDirectoryProvider = LocalDirectoryProvider, LocalDirectoryPort = Port,
             DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested, ConsentDecisionRequested = ConsentDecisionRequested,
             FileOffered = FileOffered, InvitationValidator = InvitationValidator,
             UnattendedValidator = UnattendedValidator, PasswordRegistrationProvider = PasswordRegistrationProvider, FrameCache = _frames,

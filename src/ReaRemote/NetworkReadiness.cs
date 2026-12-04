@@ -8,15 +8,45 @@ using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 
 namespace ReaRemote;
 internal sealed record NetworkProbeRequest(string Nonce);
 internal sealed record NetworkProbeResult(string Nonce, string Code, string Name, string? MacAddress);
+internal sealed record NetworkDirectoryRequest(string Nonce, string? Code = null);
+internal sealed record NetworkDirectoryResult(string Nonce, DiscoveryMessage[] Devices);
 internal sealed record FirewallReadiness(int Profiles, bool TcpRule, bool UdpRule, string? Error = null);
 internal static class NetworkReadiness
 {
     public static string DescribeProfiles(int profiles) => profiles == 0 ? "sin determinar" : string.Join(", ", new[] { (Flag: 1, Name: "dominio"), (Flag: 2, Name: "privado"), (Flag: 4, Name: "público") }.Where(p => (profiles & p.Flag) != 0).Select(p => p.Name));
     public static bool HasLocalNetwork => NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork));
+    internal static async Task<IReadOnlyList<LocalDeviceEndpoint>> ReadDirectoryAsync(IPEndPoint gateway, string? code, CancellationToken token)
+    {
+        if (!LocalDiscovery.IsLocalAddress(gateway.Address) || (!LocalDiscovery.IsPrivateAddress(gateway.Address) && !IPAddress.IsLoopback(gateway.Address))) throw new IOException("El directorio debe pertenecer a una puerta de enlace local.");
+        using var client = new TcpClient { NoDelay = true };
+        await client.ConnectAsync(gateway.Address, gateway.Port, token).ConfigureAwait(false);
+        string? gatewayFingerprint = null;
+        // This channel only obtains untrusted discovery hints. It sends no
+        // password, creates no session and never writes the trusted-host store.
+        using var tls = new SslStream(client.GetStream(), false, (_, cert, _, _) =>
+        { gatewayFingerprint = cert?.GetCertHashString(HashAlgorithmName.SHA256); return gatewayFingerprint is not null; });
+        using var controller = ControllerIdentity.CreateCertificate();
+        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "GallineroDesk local directory", EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13, ClientCertificates = new X509CertificateCollection { controller }, CertificateRevocationCheckMode = X509RevocationMode.NoCheck }, token).ConfigureAwait(false);
+        var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        await RemoteProtocol.WriteJsonAsync(tls, MessageType.NetworkDirectory, new NetworkDirectoryRequest(nonce, code), token).ConfigureAwait(false);
+        var message = await RemoteProtocol.ReadAsync(tls, token, 65_536).ConfigureAwait(false);
+        if (message?.Type != MessageType.NetworkDirectoryResult) throw new IOException("La puerta de enlace necesita actualizar GallineroDesk.");
+        var result = RemoteProtocol.ReadJson<NetworkDirectoryResult>(message);
+        if (result.Nonce != nonce || result.Devices is null || result.Devices.Length > 65) throw new IOException("Respuesta de directorio no válida.");
+        var devices = new List<LocalDeviceEndpoint>();
+        foreach (var device in result.Devices)
+        {
+            if (device is null || (device.Type == "found" && SessionIdentity.NormalizeFingerprint(device.Fingerprint ?? "") != SessionIdentity.NormalizeFingerprint(gatewayFingerprint!))) continue;
+            var endpoint = LocalDiscovery.ReadEndpoint(JsonSerializer.SerializeToUtf8Bytes(device), gateway.Address, nonce, true);
+            if (endpoint is not null && (code is null || endpoint.Code == code)) devices.Add(endpoint);
+        }
+        return devices;
+    }
     public static async Task<NetworkProbeResult> ProbeAsync(LocalDeviceEndpoint endpoint, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); deadline.CancelAfter(TimeSpan.FromSeconds(3));

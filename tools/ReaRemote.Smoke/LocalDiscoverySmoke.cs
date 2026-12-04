@@ -16,7 +16,7 @@ internal static class LocalDiscoverySmoke
         await using var second = new LocalDiscoveryResponder(otherCode, host.Port, new string('C', 64), new IPEndPoint(IPAddress.Loopback, 0), () => "PC de Marcos");
         var targets = target.Append(new IPEndPoint(IPAddress.Loopback, second.DiscoveryPort)).ToArray();
         var scan = await LocalDiscovery.ScanAsync(CancellationToken.None, targets, TimeSpan.FromMilliseconds(250));
-        Require(scan.Count == 2 && scan.Any(d => d.Code == host.SessionCode && d.Name == "PC de Andrés" && d.PasswordEnabled && d.Sessions == 2 && d.Version == 5) && scan.Any(d => d.Code == otherCode && d.Name == "PC de Marcos"), "No descubrió equipos desconocidos con nombre, estado y capacidad de autenticación.");
+        Require(scan.Count == 2 && scan.Any(d => d.Code == host.SessionCode && d.Name == "PC de Andrés" && d.PasswordEnabled && d.Sessions == 2 && d.Version == 6) && scan.Any(d => d.Code == otherCode && d.Name == "PC de Marcos"), "No descubrió equipos desconocidos con nombre, estado y capacidad de autenticación.");
         await using (var duplicate = new LocalDiscoveryResponder(otherCode, host.Port, new string('D', 64), new IPEndPoint(IPAddress.Loopback, 0)))
         {
             var duplicates = await LocalDiscovery.ScanAsync(CancellationToken.None, targets.Append(new IPEndPoint(IPAddress.Loopback, duplicate.DiscoveryPort)), TimeSpan.FromMilliseconds(250));
@@ -78,6 +78,7 @@ internal static class LocalDiscoverySmoke
         await second.DisposeAsync();
         Require((await LocalDiscovery.ScanAsync(CancellationToken.None, new[] { stoppedTarget }, TimeSpan.FromMilliseconds(100))).Count == 0, "Inventó disponibilidad de un equipo que dejó de responder.");
         await SharedNetworkDiscoverySmoke.RunAsync();
+        await DiscoveryResilienceSmoke.RunAsync();
         Console.WriteLine("OK LOCAL CODE: descubrimiento UDP de varios equipos sin código; red compartida de un salto; nombre, contraseña y sesiones; códigos duplicados visibles; código/nonce, saneamiento, TLS y permisos; pantalla JPEG; actualización, cancelación y desconexión.");
     }
 

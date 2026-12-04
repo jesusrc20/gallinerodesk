@@ -16,10 +16,10 @@ internal static class LocalDiscovery
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public static async Task<LocalDeviceEndpoint?> FindAsync(string code, CancellationToken cancellationToken,
-        IEnumerable<IPEndPoint>? destinations = null, TimeSpan? timeout = null)
+        IEnumerable<IPEndPoint>? destinations = null, TimeSpan? timeout = null, IEnumerable<IPEndPoint>? directoryGateways = null)
     {
         if (!ValidCode(code)) throw new ArgumentException("Introduce un código de nueve dígitos.", nameof(code));
-        var results = await QueryAsync(code, cancellationToken, destinations, timeout ?? TimeSpan.FromMilliseconds(1800), true).ConfigureAwait(false);
+        var results = await QueryAsync(code, cancellationToken, destinations, timeout ?? TimeSpan.FromMilliseconds(2200), true, directoryGateways).ConfigureAwait(false);
         if (results.Select(d => d.Fingerprint).Distinct().Skip(1).Any()) throw new System.IO.InvalidDataException("Dos equipos anuncian el mismo código con identidades diferentes. Revisa las instalaciones antes de conectar.");
         return results.FirstOrDefault();
     }
@@ -27,18 +27,27 @@ internal static class LocalDiscovery
     // One short discovery round, including the known local gateways. No IP-range
     // scans, session forwarding, or public Internet discovery.
     public static Task<IReadOnlyList<LocalDeviceEndpoint>> ScanAsync(CancellationToken cancellationToken,
-        IEnumerable<IPEndPoint>? destinations = null, TimeSpan? timeout = null, bool includeNeighbors = true) =>
-        QueryAsync(null, cancellationToken, destinations, timeout ?? TimeSpan.FromMilliseconds(1600), includeNeighbors);
+        IEnumerable<IPEndPoint>? destinations = null, TimeSpan? timeout = null, bool includeNeighbors = true, IEnumerable<IPEndPoint>? directoryGateways = null) =>
+        QueryAsync(null, cancellationToken, destinations, timeout ?? TimeSpan.FromMilliseconds(1900), includeNeighbors, directoryGateways);
 
     private static async Task<IReadOnlyList<LocalDeviceEndpoint>> QueryAsync(string? code, CancellationToken cancellationToken,
-        IEnumerable<IPEndPoint>? destinations, TimeSpan timeout, bool includeNeighbors)
+        IEnumerable<IPEndPoint>? destinations, TimeSpan timeout, bool includeNeighbors, IEnumerable<IPEndPoint>? directoryGateways)
     {
-        using var socket = new UdpClient(new IPEndPoint(IPAddress.Any, 0)) { EnableBroadcast = true };
+        using var socket = CreateSocket(new IPEndPoint(IPAddress.Any, 0));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         var query = JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, code is null ? "scan" : "find", code ?? "000000000", nonce, IncludeNeighbors: includeNeighbors), JsonOptions);
         var results = new Dictionary<string, LocalDeviceEndpoint>(StringComparer.Ordinal);
+        var directories = includeNeighbors && (destinations is null || directoryGateways is not null)
+            ? QueryDirectoriesAsync(code, directoryGateways ?? GatewayAddresses().Select(a => new IPEndPoint(a, 49152)), deadline.Token)
+            : Task.FromResult<IReadOnlyList<LocalDeviceEndpoint>>([]);
+        void Remember(LocalDeviceEndpoint endpoint)
+        {
+            if (code is not null && endpoint.Code != code) return;
+            var key = $"{endpoint.Code}/{endpoint.Fingerprint}/{endpoint.Address}";
+            if (!results.TryGetValue(key, out var previous) || previous.DiscoveredVia is not null) results[key] = endpoint;
+        }
         try
         {
             foreach (var target in (destinations ?? BroadcastTargets()).Distinct())
@@ -48,16 +57,50 @@ internal static class LocalDiscovery
             }
             for (var received = 0; received < 2048 && results.Count < 256; received++)
             {
-                var packet = await socket.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+                var packet = await ReceiveDatagramAsync(socket, deadline.Token).ConfigureAwait(false);
                 var endpoint = ReadEndpoint(packet.Buffer, packet.RemoteEndPoint.Address, nonce, includeNeighbors);
                 if (endpoint is null || (code is not null && endpoint.Code != code)) continue;
-                var key = $"{endpoint.Code}/{endpoint.Fingerprint}/{endpoint.Address}";
-                if (!results.TryGetValue(key, out var previous) || previous.DiscoveredVia is not null) results[key] = endpoint;
+                Remember(endpoint);
             }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+        catch (SocketException) { /* Keep any UDP replies and the independent TCP directory result. */ }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+        foreach (var endpoint in await directories.ConfigureAwait(false)) Remember(endpoint);
         cancellationToken.ThrowIfCancellationRequested();
         return results.Values.OrderBy(d => d.DiscoveredVia is not null).ToArray();
+    }
+
+    private static async Task<IReadOnlyList<LocalDeviceEndpoint>> QueryDirectoriesAsync(string? code, IEnumerable<IPEndPoint> gateways, CancellationToken token)
+    {
+        var tasks = gateways.Distinct().Take(4).Select(async gateway =>
+        {
+            try { return await NetworkReadiness.ReadDirectoryAsync(gateway, code, token).ConfigureAwait(false); }
+            catch (Exception error) when (error is SocketException or System.IO.IOException or System.Security.Authentication.AuthenticationException or JsonException or OperationCanceledException) { return (IReadOnlyList<LocalDeviceEndpoint>)[]; }
+        });
+        return (await Task.WhenAll(tasks).ConfigureAwait(false)).SelectMany(d => d).Take(256).ToArray();
+    }
+
+    internal static UdpClient CreateSocket(IPEndPoint endpoint)
+    {
+        var socket = new UdpClient(endpoint) { EnableBroadcast = true };
+        if (OperatingSystem.IsWindows())
+        {
+            // ICMP Port Unreachable belongs to an earlier datagram, not to the
+            // discovery listener. Windows must not terminate it on a closed peer.
+            try { socket.Client.IOControl(unchecked((int)0x9800000C), new byte[4], null); } // SIO_UDP_CONNRESET
+            catch (SocketException) { /* ReceiveDatagramAsync also handles this provider's transient errors. */ }
+        }
+        return socket;
+    }
+
+    internal static async Task<UdpReceiveResult> ReceiveDatagramAsync(UdpClient socket, CancellationToken token)
+    {
+        while (true)
+        {
+            try { return await socket.ReceiveAsync(token).ConfigureAwait(false); }
+            catch (SocketException error) when (!token.IsCancellationRequested && error.SocketErrorCode is SocketError.ConnectionReset or SocketError.NetworkReset or SocketError.NetworkDown or SocketError.ConnectionRefused or SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.MessageSize)
+            { await Task.Delay(20, token).ConfigureAwait(false); }
+        }
     }
 
     internal static LocalDeviceEndpoint? ReadEndpoint(byte[] bytes, IPAddress sender, string nonce, bool includeNeighbors)
@@ -96,7 +139,7 @@ internal static class LocalDiscovery
     }
 
     internal static byte[] Reply(string code, string nonce, int port, string fingerprint, string name = "", bool passwordEnabled = false, int sessions = 0, string? macAddress = null) =>
-        JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, "found", code, nonce, port, fingerprint, CleanName(name), 5, passwordEnabled, sessions, macAddress), JsonOptions);
+        JsonSerializer.SerializeToUtf8Bytes(new DiscoveryMessage(Protocol, "found", code, nonce, port, fingerprint, CleanName(name), 6, passwordEnabled, sessions, macAddress), JsonOptions);
     internal static bool ValidCode(string? code) => code is { Length: 9 } && code.All(char.IsAsciiDigit);
 
     private static IEnumerable<(IPAddress Address, IPAddress Mask)> Interfaces()
@@ -149,10 +192,11 @@ internal static class LocalDiscovery
             var mask = item.Mask.GetAddressBytes();
             yield return new IPEndPoint(new IPAddress(Enumerable.Range(0, 4).Select(index => (byte)(address[index] | ~mask[index])).ToArray()), Port);
         }
-        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up))
-            foreach (var gateway in adapter.GetIPProperties().GatewayAddresses.Where(g => IsPrivateAddress(g.Address) && IsLocalAddress(g.Address)).Take(8))
-                yield return new IPEndPoint(gateway.Address, Port);
+        foreach (var gateway in GatewayAddresses()) yield return new IPEndPoint(gateway, Port);
     }
+
+    private static IEnumerable<IPAddress> GatewayAddresses() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up)
+        .SelectMany(n => n.GetIPProperties().GatewayAddresses).Select(g => g.Address).Where(a => IsPrivateAddress(a) && IsLocalAddress(a)).Distinct().Take(4);
 }
 
 internal sealed class LocalDiscoveryResponder : IAsyncDisposable
@@ -160,6 +204,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
     private readonly UdpClient _socket;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly Task _loop;
+    private readonly string _code;
     private readonly LocalDiscoveryDirectory? _directory;
     private readonly bool _explicitDirectory;
     private readonly List<Task> _directoryTasks = [];
@@ -168,6 +213,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
     private int _budgetCount;
     private int _disposed;
     public int DiscoveryPort => ((IPEndPoint)_socket.Client.LocalEndPoint!).Port;
+    public bool IsRunning => Volatile.Read(ref _disposed) == 0 && !_loop.IsCompleted;
 
     public LocalDiscoveryResponder(string code, int tcpPort, string fingerprint, IPEndPoint? listenOn = null,
         Func<string>? name = null, Func<bool>? passwordEnabled = null, Func<int>? sessions = null,
@@ -175,7 +221,8 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
     {
         if (!LocalDiscovery.ValidCode(code) || !UpdateClient.IsHash(fingerprint) || tcpPort is < 1024 or > 65535)
             throw new ArgumentException("La identidad de descubrimiento no es válida.");
-        _socket = new UdpClient(listenOn ?? new IPEndPoint(IPAddress.Any, LocalDiscovery.Port));
+        _code = code;
+        _socket = LocalDiscovery.CreateSocket(listenOn ?? new IPEndPoint(IPAddress.Any, LocalDiscovery.Port));
         _explicitDirectory = neighbors is not null;
         if (neighbors is not null || listenOn is null) _directory = new(neighbors ?? (ct => LocalDiscovery.ScanAsync(ct, timeout: TimeSpan.FromMilliseconds(650), includeNeighbors: false)));
         _loop = ReceiveAsync(code, tcpPort, fingerprint, name, passwordEnabled, sessions);
@@ -189,7 +236,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
         {
             while (!_cancellation.IsCancellationRequested)
             {
-                var packet = await _socket.ReceiveAsync(_cancellation.Token).ConfigureAwait(false);
+                var packet = await LocalDiscovery.ReceiveDatagramAsync(_socket, _cancellation.Token).ConfigureAwait(false);
                 if (!LocalDiscovery.IsLocalAddress(packet.RemoteEndPoint.Address)) continue;
                 var message = LocalDiscovery.Read(packet.Buffer);
                 if (message is null || !(message.Type == "find" || (message.Type == "scan" && message.Code == "000000000"))) continue;
@@ -229,10 +276,8 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
     {
         try
         {
-            var neighbors = await _directory!.GetAsync(_cancellation.Token).ConfigureAwait(false);
-            foreach (var endpoint in neighbors.Where(d => d.DiscoveredVia is null && d.Code != ownCode &&
-                LocalDiscovery.IsPrivateAddress(d.Address) && !LocalDiscovery.ShareLocalSubnet(d.Address, peer.Address) &&
-                (request.Type == "scan" || d.Code == request.Code)).Take(64))
+            var neighbors = await GetNeighborsAsync(peer.Address, _cancellation.Token).ConfigureAwait(false);
+            foreach (var endpoint in neighbors.Where(d => request.Type == "scan" || d.Code == request.Code).Take(64))
             {
                 lock (_budgetLock)
                 {
@@ -247,6 +292,15 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
         catch (ObjectDisposedException) when (_cancellation.IsCancellationRequested) { }
         catch (SocketException) { }
         catch (NetworkInformationException) { }
+    }
+
+    public async Task<IReadOnlyList<LocalDeviceEndpoint>> GetNeighborsAsync(IPAddress peer, CancellationToken token)
+    {
+        if (_directory is null || (!LocalDiscovery.IsPrivateAddress(peer) && !(_explicitDirectory && IPAddress.IsLoopback(peer))) ||
+            (!_explicitDirectory && (!LocalDiscovery.CanShareDiscovery || LocalDiscovery.IsOwnAddress(peer)))) return [];
+        var neighbors = await _directory.GetAsync(_cancellation.Token).WaitAsync(token).ConfigureAwait(false);
+        return neighbors.Where(d => d.DiscoveredVia is null && d.Code != _code && LocalDiscovery.IsPrivateAddress(d.Address) &&
+            !LocalDiscovery.ShareLocalSubnet(d.Address, peer)).Take(256).ToArray();
     }
 
     public async ValueTask DisposeAsync()
@@ -269,7 +323,7 @@ internal sealed class LocalDiscoveryDirectory(Func<CancellationToken, Task<IRead
     {
         lock (_gate)
         {
-            if (_refresh is null || (_refresh.IsCompleted && _clock() >= _expires))
+            if (_refresh is null || _refresh.IsFaulted || _refresh.IsCanceled || (_refresh.IsCompleted && _clock() >= _expires))
             {
                 _expires = _clock() + 10_000;
                 _refresh = scan(cancellationToken);

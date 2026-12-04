@@ -46,7 +46,9 @@ internal enum MessageType : byte
     PasswordProof = 38,
     PasswordConfirmed = 39,
     NetworkProbe = 40,
-    NetworkProbeResult = 41
+    NetworkProbeResult = 41,
+    NetworkDirectory = 42,
+    NetworkDirectoryResult = 43
 }
 
 internal enum PerformanceMode
