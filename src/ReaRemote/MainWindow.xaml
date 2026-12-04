@@ -1,6 +1,7 @@
 <Window x:Class="ReaRemote.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ReaRemote"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="GallineroDesk" Icon="Assets/GallineroDeskLogo.png" Height="820" Width="1280" MinHeight="620" MinWidth="940"
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" PreviewKeyDown="MainWindow_PreviewKeyDown">
@@ -99,7 +100,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <TabControl x:Name="NavigationTabs" Grid.ColumnSpan="3" Style="{StaticResource SidebarTabs}" ItemContainerStyle="{StaticResource SidebarTabItem}" SelectedIndex="0">
+        <local:ContentPageHost x:Name="NavigationTabs" Grid.ColumnSpan="3" Style="{StaticResource SidebarTabs}" ItemContainerStyle="{StaticResource SidebarTabItem}" SelectedIndex="0">
             <TabItem x:Name="HomeTab" Header="▣   Inicio">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel MaxWidth="1060" HorizontalAlignment="Left">
@@ -723,7 +724,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-        </TabControl>
+        </local:ContentPageHost>
 
         <!-- Marca y navegación persistentes en la barra lateral. -->
         <StackPanel Grid.Column="0" Visibility="Collapsed" Margin="20,20,18,0" VerticalAlignment="Top" IsHitTestVisible="False">

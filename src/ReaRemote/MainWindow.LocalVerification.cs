@@ -18,6 +18,8 @@ public partial class MainWindow
             NavigationTabs.SelectedItem = HomeTab;
             UpdateLayout();
             RequireDemo(QuickConnectButton.IsVisible && QuickConnectCodeTextBox.IsVisible && SessionCodeTextBox.IsVisible, "No se mostró la pantalla por código.");
+            var pagePeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NavigationTabs);
+            RequireDemo(pagePeer?.GetChildren()?.Count > 0, "Inicio no expone sus controles a las herramientas de accesibilidad.");
             RequireDemo(!StartInternetHostButton.IsVisible && RelayAccountTab.Visibility == Visibility.Collapsed, "La interfaz sigue ofreciendo Internet.");
             RequireDemo(!QuickTotpTextBox.IsVisible && !ViewerTotpTextBox.IsVisible && !RequireTotpCheckBox.IsVisible, "La interfaz sigue pidiendo 2FA.");
             await SetAvailabilityAsync(true, persist: false);
