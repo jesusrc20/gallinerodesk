@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>GallineroDesk</AssemblyName>
     <RootNamespace>ReaRemote</RootNamespace>
-    <Version>0.12.2</Version>
+    <Version>0.13.0</Version>
     <Title>GallineroDesk</Title>
     <Product>GallineroDesk</Product>
     <Description>Asistencia remota segura mediante un código único por equipo.</Description>
@@ -27,11 +27,13 @@
     <!-- Excluded: local privacy draft was blocked by Windows protection. -->
     <Compile Remove="PrivacySession.cs;MainWindow.Privacy.cs" />
     <PackageReference Include="NAudio" Version="2.4.0" />
+    <PackageReference Include="Vaultic.OPAQUE.Net" Version="1.4.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\GallineroDeskLogo.png" />
     <EmbeddedResource Include="Assets\video-runtime.json" LogicalName="GallineroDesk.VideoRuntime.json" />
+    <EmbeddedResource Include="Assets\OPAQUE-LICENSE.txt" LogicalName="GallineroDesk.OPAQUE-LICENSE.txt" />
   </ItemGroup>
 
 </Project>

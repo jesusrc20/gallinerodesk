@@ -4,10 +4,17 @@ GALLINERODESK {{VERSION}} · WINDOWS X64 · RED LOCAL
    de Windows que utilizará el programa.
 2. Abre GallineroDesk en ambas PCs. No necesitas .NET, Git ni cuentas.
 3. Comprueba que la PC remota diga Disponible en esta red.
-4. Escribe su código de nueve dígitos en la otra PC y pulsa Conectar.
+4. En Inicio, elige su nombre en Equipos disponibles en tu red.
+   También puedes buscar usando su código de nueve dígitos.
 5. La persona remota acepta, o escribes la contraseña que definió en
    Ajustes y seguridad > Acceso desatendido. Con contraseña válida no
    necesita aceptar. No se pide 2FA.
+
+Actualiza ambas PCs a 0.13 o posterior. La lista busca equipos sin conocer
+su código, se renueva cada 15 segundos y tiene un botón Actualizar.
+Los equipos que dejan de responder desaparecen en unos 45 segundos.
+La estrella permite guardar un favorito. No se accede a una pantalla
+ni se reciben permisos solo por aparecer en la lista.
 
 ARCHIVOS, CHAT Y VARIOS EQUIPOS
 
@@ -57,11 +64,11 @@ https://github.com/jesusrc20/gallinerodesk-updates/releases/latest
 
 RED Y SOLUCIÓN DE PROBLEMAS
 
-Si avisa de una identidad distinta, actualiza ambos equipos a 0.12.2 o
-posterior. Si el certificado real sigue siendo distinto del recordado,
-en la PC de destino abre Inicio > Detalles de identidad > Copiar
-identificación. Pega ese texto en la ventana de verificación de la PC
-que intenta conectar y pulsa Actualizar identidad y reintentar.
+Si avisa de una identidad distinta, actualiza ambos equipos a 0.13 o
+posterior y conecta usando la contraseña configurada en el equipo remoto.
+La contraseña autentica también al equipo y actualiza automáticamente
+su identidad guardada. No necesitas copiar huellas ni identificaciones.
+La contraseña que ya tenías sigue funcionando; no se requiere cambiarla.
 Se corrige solo ese equipo, sin borrar contraseñas ni favoritos.
 No borres todas las identidades ni copies archivos de configuración.
 

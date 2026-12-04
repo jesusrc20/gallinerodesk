@@ -40,7 +40,11 @@ internal enum MessageType : byte
     VideoPacket = 32,
     VideoSettingsSelect = 33,
     ReleaseInput = 34,
-    DesktopCommand = 35
+    DesktopCommand = 35,
+    PasswordParameters = 36,
+    PasswordChallenge = 37,
+    PasswordProof = 38,
+    PasswordConfirmed = 39
 }
 
 internal enum PerformanceMode
@@ -211,7 +215,7 @@ internal static class RemoteProtocol
         return WriteAsync(stream, type, JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions), cancellationToken);
     }
 
-    public static async ValueTask<WireMessage?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    public static async ValueTask<WireMessage?> ReadAsync(Stream stream, CancellationToken cancellationToken, int maximumLength = MaximumPayloadLength)
     {
         var header = new byte[HeaderLength];
         if (!await ReadExactAsync(stream, header, allowCleanEnd: true, cancellationToken))
@@ -220,7 +224,7 @@ internal static class RemoteProtocol
         }
 
         var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
-        if (length < 0 || length > MaximumPayloadLength)
+        if (length < 0 || length > Math.Min(maximumLength, MaximumPayloadLength))
         {
             throw new InvalidDataException("Longitud de mensaje no válida.");
         }

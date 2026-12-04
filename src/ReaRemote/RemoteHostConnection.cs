@@ -76,6 +76,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
     public Func<FileOffer, Task<FileReceiveChoice>>? FileOffered { get; set; }
     public Func<string?, bool> InvitationValidator { get; set; } = InvitationStore.TryConsume;
     public Func<string?, string?, bool> UnattendedValidator { get; set; } = UnattendedAccessStore.Verify;
+    public Func<PasswordRegistration?> PasswordRegistrationProvider { get; set; } = UnattendedAccessStore.GetPasswordRegistration;
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public string? ControllerFingerprint { get; private set; }
     public event Action<string>? StatusChanged;
@@ -400,7 +401,19 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
     {
         using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
         handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(30));
-        var helloMessage = await RemoteProtocol.ReadAsync(stream, handshakeTimeout.Token);
+        var helloMessage = await RemoteProtocol.ReadAsync(stream, handshakeTimeout.Token, 16_384);
+        var passwordAuthenticated = false;
+        if (helloMessage?.Type == MessageType.PasswordParameters)
+        {
+            if (!Authentication.CanAttempt(endpoint)) throw new AuthenticationException("Demasiados intentos. Espera un minuto.");
+            try
+            {
+                await PasswordAuthentication.ServerAsync(stream, RemoteProtocol.ReadJson<PasswordParameters>(helloMessage), _identity!.Code, PasswordRegistrationProvider, handshakeTimeout.Token).ConfigureAwait(false);
+                passwordAuthenticated = true;
+            }
+            finally { Authentication.Record(endpoint, passwordAuthenticated); }
+            helloMessage = await RemoteProtocol.ReadAsync(stream, handshakeTimeout.Token, 16_384);
+        }
         if (helloMessage is null || helloMessage.Type != MessageType.Hello)
         {
             throw new InvalidDataException("No se recibió un saludo válido.");
@@ -426,7 +439,13 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
         bool approved;
         string rejectionMessage;
 
-        if (!string.IsNullOrWhiteSpace(hello.InvitationToken))
+        if (passwordAuthenticated)
+        {
+            approved = true;
+            authorizationMethod = "contraseña e identidad verificadas";
+            rejectionMessage = string.Empty;
+        }
+        else if (!string.IsNullOrWhiteSpace(hello.InvitationToken))
         {
             approved = InvitationValidator(hello.InvitationToken);
             authorizationMethod = "invitación temporal";
@@ -462,7 +481,7 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
 
         var bounds = DesktopFrameSource.GetVirtualBounds();
         await RemoteProtocol.WriteJsonAsync(stream, MessageType.HelloResponse,
-            new HelloResponse(true, $"Conexión autorizada mediante {authorizationMethod}.", bounds.Width, bounds.Height, FramesPerSecond, grantedPermissions, authorizationMethod, PeerId, HostName, 2, _localMac), serverCancellation);
+            new HelloResponse(true, $"Conexión autorizada mediante {authorizationMethod}.", bounds.Width, bounds.Height, FramesPerSecond, grantedPermissions, authorizationMethod, PeerId, HostName, 3, _localMac), serverCancellation);
         CurrentPermissions = grantedPermissions;
         SessionActivityChanged?.Invoke(true, $"Sesión activa desde {clientName} · {endpoint} · {authorizationMethod}");
         StatusChanged?.Invoke($"Sesión remota activa con permisos: {grantedPermissions.ToDisplayText()}.");

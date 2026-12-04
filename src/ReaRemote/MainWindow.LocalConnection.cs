@@ -11,6 +11,7 @@ public partial class MainWindow
     private bool _changingAvailability;
     private bool _connectingByCode;
     private bool _localVerification;
+    private LocalDeviceEndpoint? _selectedDiscoveredEndpoint;
 
     private async Task SetAvailabilityAsync(bool available, bool persist = true)
     {
@@ -42,7 +43,8 @@ public partial class MainWindow
                     }
                     var active = _host ?? throw new InvalidOperationException("No se pudo iniciar la conexión local.");
                     _localDiscovery = new LocalDiscoveryResponder(active.SessionCode, active.Port, active.Fingerprint,
-                        _localVerification ? new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0) : null);
+                        _localVerification ? new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0) : null,
+                        () => _settings.DisplayName, () => UnattendedAccessStore.IsEnabled, () => active.Participants.Count);
                     HostPortTextBox.Text = active.Port.ToString();
                     ApplyStartedHost(string.Join("   ·   ", SessionIdentity.GetLocalIpv4Addresses().Select(address => $"{address}:{active.Port}")));
                     SetHostStartButtons(false);
@@ -102,7 +104,7 @@ public partial class MainWindow
             ViewerCodeTextBox.Text = code;
             QuickConnectCodeTextBox.Text = code;
             ShowConnectionStatus("Buscando el equipo en la red local…");
-            var endpoint = await LocalDiscovery.FindAsync(code, _localConnectionCancellation.Token);
+            var endpoint = _selectedDiscoveredEndpoint is { } selected && selected.Code == code ? selected : await LocalDiscovery.FindAsync(code, _localConnectionCancellation.Token);
             if (endpoint is null)
             {
                 ShowConnectionStatus("No encontramos ese código. Abre GallineroDesk en la otra PC, comprueba que esté disponible y que ambos equipos estén en la misma red.");

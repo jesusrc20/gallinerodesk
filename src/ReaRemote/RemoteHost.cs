@@ -32,6 +32,7 @@ internal sealed class RemoteHost : IAsyncDisposable
     public Func<FileOffer, Task<FileReceiveChoice>>? FileOffered { get; set; }
     public Func<string?, bool> InvitationValidator { get; set; } = InvitationStore.TryConsume;
     public Func<string?, string?, bool> UnattendedValidator { get; set; } = UnattendedAccessStore.Verify;
+    public Func<PasswordRegistration?> PasswordRegistrationProvider { get; set; } = UnattendedAccessStore.GetPasswordRegistration;
     public Func<string?, bool> ClientCertificateAllowed { get; set; } = ControllerTrustStore.IsAllowed;
     public Func<string, DesktopCommandMessage, Task<SystemCommandResponse>>? DesktopCommandRequested { get; set; }
     public event Action<string>? StatusChanged;
@@ -98,7 +99,7 @@ internal sealed class RemoteHost : IAsyncDisposable
             PeerId = id, HostName = DisplayName, EnableAudio = EnableAudio,
             DefaultPermissions = DefaultPermissions, ConsentRequested = ConsentRequested, ConsentDecisionRequested = ConsentDecisionRequested,
             FileOffered = FileOffered, InvitationValidator = InvitationValidator,
-            UnattendedValidator = UnattendedValidator, FrameCache = _frames,
+            UnattendedValidator = UnattendedValidator, PasswordRegistrationProvider = PasswordRegistrationProvider, FrameCache = _frames,
             AudioHub = _audio, Authentication = _authentication, InputState = _input, VideoHub = _videoHub, ClientCertificateAllowed = ClientCertificateAllowed, DesktopCommandRequested = DesktopCommandRequested
         };
         connection.StatusChanged += message => StatusChanged?.Invoke(message);

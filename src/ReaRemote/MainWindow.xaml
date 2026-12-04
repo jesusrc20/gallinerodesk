@@ -97,11 +97,11 @@
             <TabItem x:Name="HomeTab" Header="▣   Inicio">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel MaxWidth="1060" HorizontalAlignment="Left">
-                        <TextBlock Text="Conéctate con un código" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Equipos de tu red" Style="{StaticResource PageTitle}" />
                         <TextBlock Text="Conecta con otra computadora de tu red. Usa su contraseña para entrar directamente o envía una solicitud de acceso." Style="{StaticResource PageDescription}" />
                         <Border Style="{StaticResource CardStyle}" Padding="22" Margin="0,0,0,20">
                             <StackPanel>
-                                <TextBlock Text="Conectar a otro equipo" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Buscar por código" Style="{StaticResource SectionTitle}" />
                                 <Grid Margin="0,14,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <TextBox x:Name="QuickConnectCodeTextBox" MaxLength="13" FontSize="24" FontFamily="Cascadia Mono, Consolas" VerticalContentAlignment="Center" ToolTip="Código único del otro equipo" KeyDown="QuickConnectCodeTextBox_KeyDown" />
@@ -527,9 +527,9 @@
                                 <TextBlock Text="1   Abre GallineroDesk en las dos computadoras." Margin="0,10,0,0" />
                                 <TextBlock Text="2   Comprueba que ambos equipos estén en la misma red local." Margin="0,8,0,0" />
                                 <TextBlock Text="3   En la PC que será controlada, abre “Inicio” y comprueba que indique Disponible." Margin="0,8,0,0" />
-                                <TextBlock Text="4   Comparte únicamente el código de 9 dígitos con la persona de confianza." Margin="0,8,0,0" />
-                                <TextBlock Text="5   En la otra PC escribe ese código en Inicio y pulsa Conectar." Margin="0,8,0,0" />
-                                <TextBlock Text="6   La PC remota revisa la solicitud y pulsa Sí para autorizar la sesión." Margin="0,8,0,0" />
+                                <TextBlock Text="4   Selecciona la otra PC en Equipos disponibles en tu red, en Inicio." Margin="0,8,0,0" />
+                                <TextBlock Text="5   Introduce su contraseña de conexión o solicita autorización al usuario." Margin="0,8,0,0" />
+                                <TextBlock Text="6   También puedes escribir el código de nueve dígitos para buscar un equipo concreto." Margin="0,8,0,0" />
                             </StackPanel>
                         </Border>
 
@@ -565,12 +565,13 @@
                         <Expander Header="2. Conectarse a otro equipo" Margin="0,0,0,10">
                             <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="Entra usando el código de la otra PC" Style="{StaticResource SectionTitle}" />
-                                    <TextBlock Text="1. Solicita el código de 9 dígitos que muestra la computadora remota." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="2. Abre “Conectar” y escríbelo en “Código único del equipo”." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="3. Pulsa Conectar. GallineroDesk encontrará la dirección del equipo en tu red; no necesitas escribir IP ni puerto." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="4. Espera a que el propietario acepte. La primera conexión guarda automáticamente la identidad segura de ese código." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="Si la identidad TLS cambia, GallineroDesk bloquea la conexión para evitar una posible suplantación." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                    <TextBlock Text="Elige el equipo en la red" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="1. Inicio y Equipos y sesiones muestran las PCs disponibles por nombre. La lista se actualiza cada 15 segundos; Actualizar permite buscar al instante." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="2. Selecciona una tarjeta y escribe la contraseña de conexión, o solicita que acepten tu acceso." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="3. La contraseña verifica automáticamente el equipo. No necesitas copiar identidades ni introducir un segundo factor." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="4. Puedes marcar la estrella para guardarlo en favoritos. El código sigue disponible como búsqueda alternativa." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="Actualiza ambas PCs a 0.13 o posterior. Las redes de invitados, el aislamiento Wi-Fi o distintas VLAN pueden impedir el descubrimiento." Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                                    <Button Content="Licencias de autenticación" Click="AuthenticationLicenses_Click" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Margin="0,12,0,0" />
                                 </StackPanel>
                             </Border>
                         </Expander>

@@ -4,6 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using ReaRemote;
 
+if (args.Contains("--password-auth", StringComparer.OrdinalIgnoreCase))
+{
+    await PasswordAuthenticationSmoke.RunAsync(); return;
+}
+
 if (args.Contains("--identity-trust", StringComparer.OrdinalIgnoreCase))
 {
     await IdentityTrustSmoke.RunAsync(); return;

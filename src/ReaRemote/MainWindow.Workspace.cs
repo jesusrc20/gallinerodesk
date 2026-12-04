@@ -52,12 +52,12 @@ public partial class MainWindow
     }
 
     private void WorkspaceConnect_Click(object sender, RoutedEventArgs e) { NavigationTabs.SelectedItem = HomeTab; QuickConnectCodeTextBox.Focus(); }
-    private async Task OpenSessionWindowAsync(string code)
+    private async Task OpenSessionWindowAsync(string code, LocalDeviceEndpoint? discovered = null)
     {
         var existing = _sessionWindows.FirstOrDefault(w => w.ViewerCodeTextBox.Text == code);
         if (existing is not null) { existing.RestoreMainWindow(); return; }
         if (_sessionWindows.Count >= 16) { ShowConnectionStatus("Ya hay 16 sesiones abiertas. Cierra una antes de añadir otra."); return; }
-        var child = new MainWindow(true) { _workspaceOwner = this, Title = $"GallineroDesk · {code}", Width = 1160, Height = 760 };
+        var child = new MainWindow(true) { _workspaceOwner = this, _selectedDiscoveredEndpoint = discovered, Title = $"GallineroDesk · {code}", Width = 1160, Height = 760 };
         child.ViewerCodeTextBox.Text = code;
         child.ViewerInvitationTextBox.Text = ViewerInvitationTextBox.Text;
         child.ViewerUnattendedPasswordBox.Password = string.IsNullOrEmpty(QuickConnectionPasswordBox.Password) ? ViewerUnattendedPasswordBox.Password : QuickConnectionPasswordBox.Password;
@@ -73,8 +73,16 @@ public partial class MainWindow
         RefreshWorkspace();
         ShowConnectionStatus("Buscando el equipo y verificando la autorización…");
         await child.ConnectByCodeAsync(code);
-        if (!child._viewer.IsConnected && child._identityConflict is { } conflict && child.RecoverHostIdentity(conflict))
-            await child.ConnectByCodeAsync(code);
+        if (!child._viewer.IsConnected && child._identityConflict is not null)
+        {
+            var prompt = new NetworkConnectionWindow(discovered?.Name ?? code, code, true, allowRequest: false) { Owner = this };
+            if (prompt.ShowDialog() == true)
+            {
+                child.ViewerUnattendedPasswordBox.Password = connectionPassword = prompt.Password;
+                _rememberConnection.IsChecked = prompt.Remember;
+                await child.ConnectByCodeAsync(code);
+            }
+        }
         if (!child._viewer.IsConnected)
         {
             ShowConnectionStatus(child.QuickConnectionStatusTextBlock.Text);

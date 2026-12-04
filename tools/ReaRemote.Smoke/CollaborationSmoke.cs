@@ -18,6 +18,8 @@ internal static class CollaborationSmoke
         var incoming = Path.Combine(root, "host"); var downloads = Path.Combine(root, "viewer");
         Directory.CreateDirectory(incoming); Directory.CreateDirectory(downloads);
         var consentCalls = 0; var filePrompts = 0;
+        var (pakeConfiguration, _) = UnattendedAccessStore.CreateConfiguration("colaboracion-password-de-prueba", false);
+        var registration = PasswordAuthentication.Create(pakeConfiguration, PersistentDeviceIdentity.Code);
         try
         {
             await using var host = new RemoteHost(IPAddress.Loopback)
@@ -27,6 +29,7 @@ internal static class CollaborationSmoke
                 DefaultPermissions = new(ViewScreen: true, ControlInput: false, Audio: false, Clipboard: false, Files: true, Chat: true),
                 ConsentRequested = _ => { Interlocked.Increment(ref consentCalls); return Task.FromResult(false); },
                 UnattendedValidator = (password, _) => password == "colaboracion-password-de-prueba",
+                PasswordRegistrationProvider = () => registration,
                 FileOffered = offer => { Interlocked.Increment(ref filePrompts); return Task.FromResult(RemoteFiles.Receive(offer, incoming)); }
             };
             await host.StartAsync(0);
@@ -78,8 +81,10 @@ internal static class CollaborationSmoke
             Require(marcos.IsConnected, "La segunda sesión se desconectó junto con la primera.");
             await using (var denied = new RemoteViewer())
             {
-                var response = await denied.ConnectDiscoveredAsync(endpoint, host.SessionCode, new(UnattendedPassword: "incorrecta"), CancellationToken.None);
-                Require(!response.Accepted && !denied.IsConnected && consentCalls == 0, "Una contraseña incorrecta concedió acceso o solicitó consentimiento alternativo.");
+                var rejected = false;
+                try { var response = await denied.ConnectDiscoveredAsync(endpoint, host.SessionCode, new(UnattendedPassword: "incorrecta"), CancellationToken.None); rejected = !response.Accepted; }
+                catch (Exception error) when (error is System.Security.Authentication.AuthenticationException or IOException) { rejected = true; }
+                Require(rejected && !denied.IsConnected && consentCalls == 0, "Una contraseña incorrecta concedió acceso o solicitó consentimiento alternativo.");
             }
             host.ClientCertificateAllowed = _ => false;
             await using (var notPaired = new RemoteViewer())

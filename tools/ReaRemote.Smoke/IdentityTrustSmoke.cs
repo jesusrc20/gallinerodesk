@@ -30,11 +30,11 @@ internal static class IdentityTrustSmoke
             await using var pcA = new RemoteViewer { HostTrust = firstStore };
             await using var pcB = new RemoteViewer { HostTrust = secondStore };
             HostIdentityChangedException? conflict = null;
-            try { await pcB.ConnectDiscoveredAsync(endpoint, host.SessionCode, new(UnattendedPassword: "no-debe-transmitirse"), CancellationToken.None); }
+            try { await pcB.ConnectDiscoveredAsync(endpoint, host.SessionCode, null, CancellationToken.None); }
             catch (HostIdentityChangedException error) { conflict = error; }
             Require(conflict is not null && conflict.CurrentFingerprint == host.Fingerprint && conflict.PreviousFingerprint == stale && !pcB.IsConnected, "No detectó el certificado realmente presentado frente a la identidad guardada.");
             Require(secondStore.GetFingerprint(host.SessionCode) == stale && consentCalls == 0 && passwordsReceived == 0, "Cambió la confianza o envió credenciales antes de verificar TLS.");
-            try { await pcB.ConnectDiscoveredAsync(endpoint with { Fingerprint = stale }, host.SessionCode, new(UnattendedPassword: "no-debe-transmitirse"), CancellationToken.None); throw new InvalidOperationException("Aceptó el certificado cambiado porque el anuncio coincidía con el antiguo."); }
+            try { await pcB.ConnectDiscoveredAsync(endpoint with { Fingerprint = stale }, host.SessionCode, null, CancellationToken.None); throw new InvalidOperationException("Aceptó el certificado cambiado porque el anuncio coincidía con el antiguo."); }
             catch (HostIdentityChangedException changed) { Require(changed.CurrentFingerprint == host.Fingerprint && passwordsReceived == 0, "La recuperación utiliza el anuncio en lugar del certificado real, o transmitió la contraseña."); }
             Require((await pcA.ConnectDiscoveredAsync(endpoint, host.SessionCode, null, CancellationToken.None)).Accepted, "La PC sin el registro antiguo no pudo conectar.");
             await pcA.DisconnectAsync();
@@ -52,7 +52,7 @@ internal static class IdentityTrustSmoke
             Require(HostIdentityProof.Matches(proof, host.SessionCode, host.Fingerprint) && !HostIdentityProof.Matches(proof, unrelatedCode, host.Fingerprint) && !HostIdentityProof.Matches(proof, host.SessionCode, stale), "La comprobación permite pegar la identificación de otra PC o de otro certificado.");
             secondStore.ReplaceVerified(host.SessionCode, stale, host.Fingerprint);
             Require(secondStore.GetFingerprint(unrelatedCode) == new string('A', 64), "La recuperación borró las identidades de otros equipos.");
-            Require((await pcB.ConnectDiscoveredAsync(endpoint, host.SessionCode, new(UnattendedPassword: "autorizada-solo-test"), CancellationToken.None)).Accepted && passwordsReceived == 1, "No pudo autenticar después de verificar la nueva identidad.");
+            Require((await pcB.ConnectDiscoveredAsync(endpoint, host.SessionCode, null, CancellationToken.None)).Accepted && passwordsReceived == 0, "No pudo conectar por consentimiento después de verificar la nueva identidad.");
             await pcB.DisconnectAsync();
             var raced = false;
             try { secondStore.ReplaceVerified(host.SessionCode, stale, new string('B', 64)); } catch (InvalidOperationException) { raced = true; }

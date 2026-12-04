@@ -286,6 +286,41 @@ internal static class UnattendedAccessStore
     private const int Iterations = 210_000;
     private static readonly object Gate = new();
     private static readonly string PathName = Path.Combine(AppDataPaths.LocalData, "unattended-access.json");
+    private static readonly string PakePath = Path.Combine(AppDataPaths.LocalData, "password-authentication.json");
+    private static string? _pakeSource;
+    private static PasswordRegistration? _pakeRegistration;
+    private sealed record StoredPake(string Source, string ProtectedRegistration);
+
+    public static PasswordRegistration? GetPasswordRegistration()
+    {
+        lock (Gate)
+        {
+            var configuration = Load();
+            if (configuration?.Enabled != true) { _pakeSource = null; _pakeRegistration = null; return null; }
+            var source = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', PersistentDeviceIdentity.Code, configuration.PasswordSalt, configuration.PasswordHash, configuration.PasswordIterations))));
+            if (source == _pakeSource && _pakeRegistration is not null) return _pakeRegistration;
+            PasswordRegistration? registration = null;
+            try
+            {
+                var stored = JsonFile.Load<StoredPake?>(PakePath, () => null);
+                if (stored?.Source == source)
+                {
+                    var bytes = ProtectedData.Unprotect(Convert.FromBase64String(stored.ProtectedRegistration), null, DataProtectionScope.CurrentUser);
+                    try { registration = JsonSerializer.Deserialize<PasswordRegistration>(bytes); }
+                    finally { CryptographicOperations.ZeroMemory(bytes); }
+                }
+            }
+            catch (Exception error) when (error is CryptographicException or JsonException or FormatException) { /* Re-enroll the local verifier; no network trust is used. */ }
+            if (registration is null)
+            {
+                registration = PasswordAuthentication.Create(configuration, PersistentDeviceIdentity.Code);
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(registration);
+                try { JsonFile.Save(PakePath, new StoredPake(source, Convert.ToBase64String(ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser)))); }
+                finally { CryptographicOperations.ZeroMemory(bytes); }
+            }
+            _pakeSource = source; return _pakeRegistration = registration;
+        }
+    }
 
     public static bool IsEnabled
     {

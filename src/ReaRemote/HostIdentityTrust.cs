@@ -12,7 +12,7 @@ internal sealed class HostIdentityChangedException : AuthenticationException
     public string PreviousFingerprint { get; }
     public string CurrentFingerprint { get; }
     public HostIdentityChangedException(string code, string previous, string current, Exception? inner = null)
-        : base($"La identidad TLS del equipo {code} es distinta de la guardada. Verifica su identificación en la otra PC antes de actualizar la confianza.", inner)
+        : base($"El equipo {code} renovó su identidad. Conecta con su contraseña para verificarlo automáticamente. Ambas PCs deben tener GallineroDesk 0.13 o posterior.", inner)
     { Code = code; PreviousFingerprint = previous; CurrentFingerprint = current; }
 }
 
@@ -60,6 +60,14 @@ internal sealed class HostTrustStore
                 throw new InvalidOperationException("La identidad guardada cambió mientras la verificabas. Vuelve a intentar la conexión.");
             devices[code] = existing with { Fingerprint = replacement, LastSeenAt = DateTimeOffset.UtcNow }; return true;
         });
+    }
+    // Call only after mutual PAKE and TLS channel confirmation. Other device pins
+    // remain intact; a concurrent verification cannot be silently overwritten.
+    public void TrustPasswordAuthenticated(string code, string? previous, string fingerprint)
+    {
+        if (previous is null) VerifyOrTrust(code, fingerprint);
+        else if (Canonical(previous) == ValidFingerprint(fingerprint)) VerifyOrTrust(code, fingerprint);
+        else ReplaceVerified(code, previous, fingerprint);
     }
     private T Update<T>(Func<Dictionary<string, TrustedDevice>, T> change)
     {

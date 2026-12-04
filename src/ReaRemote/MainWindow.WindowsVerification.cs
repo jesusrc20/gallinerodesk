@@ -8,7 +8,17 @@ public partial class MainWindow
 {
     private async Task VerifyWindowsExperienceAsync(string directory)
     {
-        var identityTestPath = Path.Combine(directory, "verification-trust.json");
+        var networkPrompt = new NetworkConnectionWindow("PC de Marcos", "123456789", true) { Owner = this };
+        networkPrompt.Show(); await Task.Delay(100); SaveVerificationWindow(networkPrompt, Path.Combine(directory, "GallineroDesk-NetworkConnect.png")); networkPrompt.Close();
+        _networkDevices["123456789"] = (new("123456789", IPAddress.Parse("192.168.1.20"), 49152, new string('A', 64), "PC de Marcos", 3, true), Environment.TickCount64);
+        _networkDevices["234567890"] = (new("234567890", IPAddress.Parse("192.168.1.21"), 49152, new string('B', 64), "PC de Andrés", 3, true, 2), Environment.TickCount64);
+        _networkScanStatus = "2 equipos detectados · Selecciona uno para conectar · Se actualiza cada 15 segundos";
+        foreach (var code in _networkDevices.Keys) _reachableDevices[code] = true;
+        RefreshSavedCards(); NavigationTabs.SelectedItem = HomeTab; UpdateLayout();
+        RequireDemo(_homeNetworkCards.Children.OfType<System.Windows.Controls.WrapPanel>().Any(panel => panel.Children.Count == 2), "Inicio no muestra las PCs desconocidas encontradas en la red.");
+        SaveDemoView(Path.Combine(directory, "GallineroDesk-NetworkDevices.png"));
+        _networkDevices.Clear(); _reachableDevices.Clear(); RefreshSavedCards();
+        var identityTestPath = Path.Combine(directory, "verification-trust-" + Guid.NewGuid().ToString("N") + ".json");
         var identityTestStore = new HostTrustStore(identityTestPath); var previousFingerprint = new string('0', 64); var newFingerprint = new string('A', 64);
         identityTestStore.VerifyOrTrust("123456789", previousFingerprint);
         var recovery = new IdentityRecoveryWindow(new("123456789", previousFingerprint, newFingerprint), identityTestStore) { Owner = this };
@@ -37,15 +47,19 @@ public partial class MainWindow
         var decision = await requestWindow.Answer; RequireDemo(decision.Accepted && decision.Permissions.ViewScreen && !decision.Permissions.ControlInput && !decision.Permissions.Files, "El perfil solo visualizar concedió control o archivos.");
         requestWindow.SetActive(new("verification", "Marcos", "#2563EB", false, decision.Permissions, "123456789"));
         SaveVerificationWindow(requestWindow, Path.Combine(directory, "GallineroDesk-ConnectionActive.png")); requestWindow.Close();
+        const string verificationPassword = "contraseña-solo-verificacion-local";
+        var (verificationConfiguration, _) = UnattendedAccessStore.CreateConfiguration(verificationPassword, false);
+        var verificationRegistration = PasswordAuthentication.Create(verificationConfiguration, PersistentDeviceIdentity.Code);
+        var verificationCredentials = new ConnectionCredentials(UnattendedPassword: verificationPassword);
         await using var host = new RemoteHost(IPAddress.Loopback, testVideo: true)
         {
             EnableAudio = false, DisplayName = "Equipo de prueba", ClientCertificateAllowed = _ => true,
-            ConsentRequested = _ => Task.FromResult(true),
+            ConsentRequested = _ => Task.FromResult(false), PasswordRegistrationProvider = () => verificationRegistration,
             DefaultPermissions = new(true, false, false, false, true, true)
         };
         await host.StartAsync(0);
         _viewer.PreferredVideoSettings = new(VideoCodec.H264, 15, 1280, 720, 2_000_000);
-        var response = await _viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, null, CancellationToken.None);
+        var response = await _viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, verificationCredentials, CancellationToken.None);
         RequireDemo(response.Accepted, "No se autorizó la prueba visual de Windows.");
         ApplyConnectedViewer(response, "Prueba local"); NavigationTabs.SelectedItem = ConnectTab;
         for (var i = 0; i < 150 && _nativeBitmap is null; i++) await Task.Delay(50);
@@ -67,7 +81,7 @@ public partial class MainWindow
         PublishFloatingChat(new("Marcos", "Los archivos ya llegaron. Puedes continuar con la instalación.", DateTimeOffset.Now, "test"));
         OpenFloatingChat(); await Task.Delay(100); SaveVerificationWindow(_floatingChat!, Path.Combine(directory, "GallineroDesk-Chat.png")); _floatingChat!.Hide();
         await _viewer.DisconnectAsync(); await Task.Delay(100);
-        await _viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, null, CancellationToken.None);
+        await _viewer.ConnectDiscoveredAsync(new(host.SessionCode, IPAddress.Loopback, host.Port, host.Fingerprint), host.SessionCode, verificationCredentials, CancellationToken.None);
         for (var i = 0; i < 150 && RemoteImage.Source is null; i++) await Task.Delay(50);
         RequireDemo(RemoteImage.Source is not null, "La reconexión al mismo tamaño dejó la pantalla vacía.");
         await _viewer.DisconnectAsync(); await host.StopAsync();

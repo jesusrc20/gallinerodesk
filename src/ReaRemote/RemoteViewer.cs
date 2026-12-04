@@ -287,6 +287,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
         var announcedFingerprint = relayFingerprint is null ? null : SessionIdentity.NormalizeFingerprint(relayFingerprint);
         if (announcedFingerprint is not null && !UpdateClient.IsHash(announcedFingerprint)) throw new AuthenticationException("El anuncio del equipo no contiene una identidad TLS válida.");
         var trustedFingerprint = knownFingerprint ?? announcedFingerprint;
+        var passwordAuthentication = !string.IsNullOrEmpty(credentials?.UnattendedPassword);
         string? observedFingerprint = null;
 
         var stream = new SslStream(transport, leaveInnerStreamOpen: false, (_, certificate, _, _) =>
@@ -297,7 +298,9 @@ internal sealed class RemoteViewer : IAsyncDisposable
             }
             var actual = SessionIdentity.NormalizeFingerprint(certificate.GetCertHashString(HashAlgorithmName.SHA256));
             observedFingerprint = actual;
-            return trustedFingerprint is null || string.Equals(actual, trustedFingerprint, StringComparison.Ordinal);
+            // An unpinned transport can carry PAKE only. No password or session
+            // data is sent until the peer proves the password and this TLS channel.
+            return passwordAuthentication || trustedFingerprint is null || string.Equals(actual, trustedFingerprint, StringComparison.Ordinal);
         });
 
         try
@@ -307,7 +310,8 @@ internal sealed class RemoteViewer : IAsyncDisposable
             {
                 TargetHost = "GallineroDesk Session",
                 ClientCertificates = new X509CertificateCollection { controllerCertificate },
-                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                EnabledSslProtocols = passwordAuthentication ? SslProtocols.Tls12 : SslProtocols.Tls12 | SslProtocols.Tls13,
+                AllowTlsResume = !passwordAuthentication,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck
             }, timeoutToken);
             if (observedFingerprint is null)
@@ -315,8 +319,15 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 throw new AuthenticationException("No se pudo leer la identidad TLS del equipo remoto.");
             }
             StatusChanged?.Invoke("TLS extremo a extremo establecido.");
-            if (knownFingerprint is not null && announcedFingerprint is not null && knownFingerprint != announcedFingerprint)
+            if (!passwordAuthentication && knownFingerprint is not null && announcedFingerprint is not null && knownFingerprint != announcedFingerprint)
                 StatusChanged?.Invoke("La identidad TLS guardada se verificó correctamente. Se descartó un anuncio de red desactualizado.");
+            if (passwordAuthentication)
+            {
+                StatusChanged?.Invoke("Autenticando el equipo con tu contraseña…");
+                try { await PasswordAuthentication.ClientAsync(stream, code, credentials!.UnattendedPassword!, timeoutToken).ConfigureAwait(false); }
+                catch (Exception error) when (error is IOException or CryptographicException or FormatException)
+                { throw new AuthenticationException("No se pudo autenticar el equipo con esa contraseña. Comprueba la contraseña y actualiza ambas PCs a GallineroDesk 0.13 o posterior.", error); }
+            }
             var videoSettings = await NativeVideoRuntime.EnsureAsync(timeoutToken).ConfigureAwait(false) is not null ? PreferredVideoSettings : new VideoSettings(VideoCodec.Jpeg);
 
             await RemoteProtocol.WriteJsonAsync(stream, MessageType.Hello,
@@ -324,10 +335,10 @@ internal sealed class RemoteViewer : IAsyncDisposable
                     code,
                     DisplayName,
                     credentials?.InvitationToken,
-                    credentials?.UnattendedPassword,
+                    null,
                     credentials?.TotpCode,
                     credentials?.RequestedPermissions ?? SessionPermissions.All,
-                    PreferredPerformanceMode, 2, videoSettings, PersistentDeviceIdentity.Code), timeoutToken);
+                    PreferredPerformanceMode, 3, videoSettings, PersistentDeviceIdentity.Code), timeoutToken);
             var responseMessage = await RemoteProtocol.ReadAsync(stream, timeoutToken);
             if (responseMessage is null || responseMessage.Type != MessageType.HelloResponse)
             {
@@ -342,7 +353,12 @@ internal sealed class RemoteViewer : IAsyncDisposable
                 return response;
             }
 
-            if (HostTrust.VerifyOrTrust(code, observedFingerprint))
+            if (passwordAuthentication)
+            {
+                HostTrust.TrustPasswordAuthenticated(code, knownFingerprint, observedFingerprint);
+                StatusChanged?.Invoke("Contraseña e identidad del equipo verificadas automáticamente.");
+            }
+            else if (HostTrust.VerifyOrTrust(code, observedFingerprint))
                 StatusChanged?.Invoke($"Primera conexión: identidad segura guardada para el equipo {code}.");
             _stream = stream;
             _transportOwner = owner;
@@ -376,7 +392,7 @@ internal sealed class RemoteViewer : IAsyncDisposable
         {
             stream.Dispose();
             if (ReferenceEquals(_stream, stream)) await CloseTransportAsync(stream).ConfigureAwait(false);
-            if (error is AuthenticationException && knownFingerprint is not null && observedFingerprint is not null && knownFingerprint != observedFingerprint)
+            if (!passwordAuthentication && error is AuthenticationException && knownFingerprint is not null && observedFingerprint is not null && knownFingerprint != observedFingerprint)
                 throw new HostIdentityChangedException(code, knownFingerprint, observedFingerprint, error);
             throw;
         }

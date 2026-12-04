@@ -7,10 +7,12 @@ Asistencia por código de nueve dígitos en la misma red local. Código fuente p
 Instala el MSI con el usuario de Windows que utilizará el programa y abre GallineroDesk en ambas PCs. No requiere instalar .NET, Git ni GitHub CLI.
 
 1. La PC que recibe conexiones muestra su código y «Disponible en esta red».
-2. En la otra PC, escribe ese código y pulsa Conectar.
+2. En la otra PC, selecciona su nombre en **Equipos disponibles en tu red**. También puedes escribir su código y pulsar Conectar.
 3. La persona remota acepta, o introduces la contraseña que ella definió en Ajustes y seguridad → Acceso desatendido. No existe una contraseña predeterminada.
 
 La contraseña requiere al menos diez caracteres. No se requiere 2FA; las configuraciones anteriores se migran a contraseña sola conservando su contraseña. Con contraseña válida no se solicita aceptación. Los permisos del anfitrión siempre limitan la sesión. La lista opcional de equipos autorizados añade comprobación de la identidad TLS del controlador.
+
+Desde 0.13, la lista descubre PCs desconocidas sin escribir códigos, se renueva cada 15 segundos mientras la ventana está visible y permite actualizar al instante. Muestra nombre, disponibilidad y sesiones anunciadas. Los equipos que dejan de responder caducan a los 45 segundos; no implica que estén encendidos fuera de la LAN. El descubrimiento no autoriza acceso, no captura pantallas ni guarda contactos hasta conectar o marcar un favorito. Ambas PCs deben actualizarse para aparecer automáticamente. Dos identidades con el mismo código se señalan como conflicto.
 
 La aplicación instalada se inicia al iniciar sesión en Windows y permanece en la bandeja al cerrar su ventana. Desde allí recibe conexiones y muestra avisos independientes. «Salir de GallineroDesk» termina el proceso. Se puede desactivar el inicio o la permanencia en la bandeja. Esto funciona después del inicio de sesión; no proporciona acceso a credenciales de Windows ni UAC.
 
@@ -38,9 +40,11 @@ H.264, H.265 y AV1 utilizan codificadores disponibles en la GPU; si no están di
 
 El descubrimiento utiliza UDP 49151; la sesión TCP prefiere 49152 y elige otro puerto libre si es necesario. Requiere la misma subred, comunicación permitida y la aplicación autorizada en la red privada de Windows. VLAN, invitados o aislamiento Wi-Fi pueden impedir la búsqueda. No se abren puertos del router ni se activa un relay público.
 
-La identidad del anfitrión reside en `%PROGRAMDATA%\GallineroDesk\device-identity.json`; preferencias, contactos e identidad del controlador están en `%LOCALAPPDATA%\GallineroDesk`. No copies identidades entre PCs. Las contraseñas recordadas y la clave del controlador se protegen con DPAPI del usuario actual. La confianza del anfitrión se guarda tras una autorización válida; un cambio de huella bloquea el acceso. El emparejamiento de controladores no sustituye contraseña o consentimiento.
+La identidad del anfitrión reside en `%PROGRAMDATA%\GallineroDesk\device-identity.json`; preferencias, contactos e identidad del controlador están en `%LOCALAPPDATA%\GallineroDesk`. No copies identidades entre PCs. Las contraseñas recordadas, la clave del controlador y el registro privado de autenticación PAKE se protegen con DPAPI del usuario actual. El emparejamiento opcional de controladores no sustituye contraseña o consentimiento.
 
-Desde 0.12.2 se comprueba el certificado real contra la identidad recordada antes de decidir si hubo un cambio. Un anuncio UDP antiguo no invalida un certificado que sí coincide. Si el certificado real cambió, el cliente ofrece verificación por equipo: en la PC de destino abre Inicio → Detalles de identidad → Copiar identificación; pega ese texto en el cliente para actualizar solo ese registro y reintentar. No se envía la contraseña antes de verificar TLS ni se aceptan cambios automáticamente. Esta comprobación excepcional no añade 2FA al acceso habitual. No borres `trusted-devices.json` completo ni reinstales para intentar resolver un registro antiguo.
+El acceso por contraseña de 0.13 usa OPAQUE (PAKE mutuo), mediante [Vaultic.OPAQUE.Net 1.4.0](https://github.com/Vaultic-LLC/OPAQUE.Net). El host inscribe localmente su verificador PBKDF2 existente, sin recuperar la contraseña original ni pedir configurarla otra vez. El cliente deriva ese valor con sal e iteraciones acotadas y ejecuta OPAQUE; ni contraseña ni verificador se envían por la red. Las confirmaciones HMAC del secreto OPAQUE vinculan código, parámetros, ambos certificados y el canal `tls-unique` de TLS 1.2, con reanudación desactivada en este flujo. Se rechaza un relay que termine TLS incluso si reenvía OPAQUE y copia certificados. Solo después de autenticación mutua y autorización se guarda o renueva la confianza del equipo. Una clave incorrecta, acceso desactivado o falta de soporte no degrada el protocolo a contraseña en texto ni a consentimiento automático. Se limitan tamaño, tiempo, intentos por origen y trabajo costoso simultáneo. Licencia incluida en el EXE, accesible desde Ayuda.
+
+Conecta con contraseña en ambas PCs actualizadas: no necesitas copiar ni verificar identidades manualmente. Sin contraseña puedes solicitar aceptación; si cambió una identidad ya guardada, se solicita la contraseña para comprobarla automáticamente. Los clientes antiguos conservan su flujo TLS previo, pero necesitan actualizarse para usar PAKE y la lista automática. Un anuncio UDP es información de presencia, no una identidad autenticada. No se afirma conformidad con el RFC OPAQUE final ni una auditoría independiente de esta integración. No borres todas las identidades ni reinstales para resolver un registro antiguo.
 
 Las instalaciones comprueban el canal público al abrir y cada seis horas. Verifican SHA-256 y versión del EXE, aplazan el reemplazo mientras hay sesiones/solicitudes/grabación/reconexión, conservan respaldo y reinician el programa. Los clientes no utilizan tokens ni una sesión de GitHub. Ajustes y seguridad permite comprobar o desactivar las actualizaciones. El repositorio fuente es público por indicación del propietario. El canal separado gallinerodesk-updates distribuye documentación y paquetes compilados.
 
@@ -51,6 +55,7 @@ WPF en .NET 10 LTS, NAudio 2.4.0; nombre técnico `ReaRemote` por compatibilidad
 ```powershell
 dotnet build .\ReaRemote.sln -c Release
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --local-code
+dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --password-auth
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --identity-trust
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --updates
 dotnet run --project .\tools\ReaRemote.Smoke -c Release -- --collaboration

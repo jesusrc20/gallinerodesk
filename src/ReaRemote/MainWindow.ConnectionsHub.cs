@@ -13,8 +13,8 @@ public partial class MainWindow
         if (ViewerUnattendedPasswordBox.Parent is UIElement advancedPassword) System.Windows.Controls.Grid.SetColumnSpan(advancedPassword, 3);
         Closed += (_, _) => { foreach (var window in _requestWindows.Values.ToArray()) window.Close(); };
         FramePresented += image => SaveRecentThumbnail(image);
-        if (!_sessionWindow && HomeTab.Content is System.Windows.Controls.ScrollViewer { Content: System.Windows.Controls.StackPanel home }) home.Children.Add(_homeConnectionCards);
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; timer.Tick += async (_, _) => await RefreshDevicePresenceAsync();
+        if (!_sessionWindow && HomeTab.Content is System.Windows.Controls.ScrollViewer { Content: System.Windows.Controls.StackPanel home }) { home.Children.Insert(2, _homeNetworkCards); home.Children.Add(_homeConnectionCards); }
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) }; timer.Tick += async (_, _) => await RefreshDevicePresenceAsync();
         Loaded += async (_, _) => { timer.Start(); await RefreshDevicePresenceAsync(); }; Closed += (_, _) => timer.Stop();
     }
     private Task<ConnectionConsentDecision> ShowConnectionRequestAsync(ConnectionRequest request)

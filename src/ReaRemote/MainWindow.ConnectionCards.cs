@@ -15,7 +15,11 @@ public partial class MainWindow
 {
     private readonly StackPanel _connectionCards = new();
     private readonly StackPanel _homeConnectionCards = new() { Margin = new Thickness(0, 22, 0, 0) };
+    private readonly StackPanel _homeNetworkCards = new();
     private readonly Dictionary<string, bool> _reachableDevices = new();
+    private readonly Dictionary<string, (LocalDeviceEndpoint Endpoint, long Seen)> _networkDevices = new();
+    private readonly HashSet<string> _networkCodeConflicts = [];
+    private string _networkScanStatus = "Buscando equipos disponibles…";
     private bool _checkingDevicePresence;
     private readonly HashSet<string> _allCardSections = [];
     private long _lastThumbnailTime;
@@ -34,7 +38,7 @@ public partial class MainWindow
     }
     private void RefreshConnectionCards()
     {
-        _connectionCards.Children.Clear(); _homeConnectionCards.Children.Clear(); var query = _deviceFilter.Text.Trim();
+        _connectionCards.Children.Clear(); _homeConnectionCards.Children.Clear(); _homeNetworkCards.Children.Clear(); var query = _deviceFilter.Text.Trim();
         var all = DeviceBookStore.Load().ToArray();
         var history = ConnectionHistoryStore.Load().Where(h => h.Direction == "Saliente" && h.Result == "Conectado" && LocalDiscovery.ValidCode(h.Peer)).GroupBy(h => h.Peer).ToDictionary(g => g.Key, g => g.Max(h => h.OccurredAt));
         foreach (var entry in all) if (entry.LastConnectedAt is null && history.TryGetValue(entry.Code, out var when)) entry.LastConnectedAt = when;
@@ -42,6 +46,25 @@ public partial class MainWindow
         foreach (var target in new[] { _connectionCards, _homeConnectionCards })
         {
             var source = ReferenceEquals(target, _homeConnectionCards) ? all : entries;
+            var networkTarget = ReferenceEquals(target, _homeConnectionCards) ? _homeNetworkCards : target;
+            var networkHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var refresh = new Button { Content = _checkingDevicePresence ? "Buscando…" : "Actualizar", IsEnabled = !_checkingDevicePresence, Style = (Style)FindResource("SubtleButton") };
+            refresh.Click += async (_, _) => await RefreshDevicePresenceAsync(); DockPanel.SetDock(refresh, Dock.Right); networkHeader.Children.Add(refresh);
+            networkHeader.Children.Add(new TextBlock { Text = "Equipos disponibles en tu red", FontSize = 19, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }); networkTarget.Children.Add(networkHeader);
+            networkTarget.Children.Add(new TextBlock { Text = _networkScanStatus, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+            var discovered = _networkDevices.Values.Select(d => d.Endpoint).Where(d => ReferenceEquals(target, _homeConnectionCards) || string.IsNullOrEmpty(query) || $"{d.Name} {d.Code}".Contains(query, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Name).Take(256).ToArray();
+            const string networkSection = "Equipos disponibles en tu red";
+            if (discovered.Length > 6)
+            {
+                var more = new Button { Content = _allCardSections.Contains(networkSection) ? "Mostrar menos" : $"Mostrar todos ({discovered.Length})", Style = (Style)FindResource("SubtleButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 10) };
+                more.Click += (_, _) => { if (!_allCardSections.Add(networkSection)) _allCardSections.Remove(networkSection); RefreshSavedCards(); }; networkTarget.Children.Add(more);
+            }
+            var networkCards = new WrapPanel { Margin = new Thickness(0, 0, 0, 22) }; networkTarget.Children.Add(networkCards);
+            foreach (var device in discovered.Take(_allCardSections.Contains(networkSection) ? 256 : 6))
+            {
+                var saved = all.FirstOrDefault(d => d.Code == device.Code);
+                networkCards.Children.Add(CreateDeviceCard(saved ?? new DeviceBookEntry { Code = device.Code, Alias = device.Name, Group = "Red local" }, device));
+            }
             AddCardSection(target, "Favoritos", source.Where(d => d.Favorite).OrderBy(d => d.Alias).ToArray(), "Marca la estrella de un equipo para tenerlo siempre a mano.");
             AddCardSection(target, "Conexiones recientes", source.Where(d => d.LastConnectedAt is not null).OrderByDescending(d => d.LastConnectedAt).ToArray(), "Aquí aparecerán las conexiones autorizadas que realices o recibas.");
         }
@@ -57,10 +80,11 @@ public partial class MainWindow
         foreach (var entry in entries.Take(_allCardSections.Contains(title) ? 100 : 6)) cards.Children.Add(CreateDeviceCard(entry));
         if (entries.Length == 0) cards.Children.Add(new TextBlock { Text = empty, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap, MaxWidth = 650, Margin = new Thickness(0, 4, 0, 14) });
     }
-    private FrameworkElement CreateDeviceCard(DeviceBookEntry entry)
+    private FrameworkElement CreateDeviceCard(DeviceBookEntry entry, LocalDeviceEndpoint? network = null)
     {
         var active = _sessionWindows.Any(w => w.ViewerCodeTextBox.Text == entry.Code && w._viewer.IsConnected) || _host?.Participants.Any(p => p.Code == entry.Code) == true;
         var available = active || _reachableDevices.GetValueOrDefault(entry.Code);
+        var conflict = _networkCodeConflicts.Contains(entry.Code);
         var root = new Grid { Background = new LinearGradientBrush(Color.FromRgb(33, 49, 99), Color.FromRgb(42, 91, 119), 35), Clip = new RectangleGeometry(new Rect(0, 0, 244, 170), 10, 10) };
         if (RecentPreviewStore.Read(entry.Code) is { } preview) root.Children.Add(new Image { Source = preview, Stretch = Stretch.UniformToFill });
         root.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(40, 0, 0, 0), Color.FromArgb(220, 9, 20, 38), 90) });
@@ -69,9 +93,21 @@ public partial class MainWindow
         var name = new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Alias) ? entry.Code : entry.Alias, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 30, 0) }; body.Children.Add(name);
         var group = new TextBlock { Text = entry.Group, Foreground = Brushes.WhiteSmoke, FontSize = 11, Opacity = .8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 5, 0, 0) }; Grid.SetRow(group, 1); body.Children.Add(group);
         var footer = new StackPanel();
-        footer.Children.Add(new TextBlock { Text = active ? "Conectado ahora" : entry.LastConnectedAt is { } date ? $"{entry.LastDirection} · {date.ToLocalTime():dd/MM HH:mm}" : "Windows · Guardado", Foreground = Brushes.WhiteSmoke, FontSize = 11, Margin = new Thickness(0, 0, 0, 5) });
+        footer.Children.Add(new TextBlock { Text = conflict ? "Código duplicado · revisar instalación" : active ? "Conectado ahora" : network is not null ? network.Sessions > 0 ? $"Disponible · {network.Sessions} sesión(es)" : "Disponible · Windows" : entry.LastConnectedAt is { } date ? $"{entry.LastDirection} · {date.ToLocalTime():dd/MM HH:mm}" : "Windows · Guardado", Foreground = conflict ? Brushes.Gold : Brushes.WhiteSmoke, FontSize = 11, Margin = new Thickness(0, 0, 0, 5) });
         footer.Children.Add(new TextBlock { Text = ConnectionRequestWindow.FormatCode(entry.Code), Foreground = Brushes.White, FontSize = 16, FontWeight = FontWeights.SemiBold }); Grid.SetRow(footer, 2); body.Children.Add(footer); open.Content = body; root.Children.Add(open);
-        open.Click += async (_, _) => { QuickConnectionPasswordBox.Clear(); ViewerUnattendedPasswordBox.Clear(); await OpenSessionWindowAsync(entry.Code); };
+        open.Click += async (_, _) =>
+        {
+            if (conflict) { ToastWindow.Notify("Código duplicado", "Dos equipos anuncian el mismo código con identidades diferentes. Revisa las instalaciones antes de conectar.", error: true); return; }
+            QuickConnectionPasswordBox.Clear(); ViewerUnattendedPasswordBox.Clear();
+            var endpoint = _networkDevices.TryGetValue(entry.Code, out var found) ? found.Endpoint : network;
+            if (string.IsNullOrEmpty(ConnectionSecretStore.Read(entry.Code)))
+            {
+                var prompt = new NetworkConnectionWindow(entry.Alias, entry.Code, endpoint?.PasswordEnabled == true) { Owner = this };
+                if (prompt.ShowDialog() != true) return;
+                QuickConnectionPasswordBox.Password = prompt.Password; _rememberConnection.IsChecked = prompt.Remember;
+            }
+            await OpenSessionWindowAsync(entry.Code, endpoint);
+        };
         var status = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = available ? Brushes.LimeGreen : Brushes.SlateGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 42, 0, 0), ToolTip = active ? "Hay una sesión activa" : available ? "Disponible en esta red" : _reachableDevices.ContainsKey(entry.Code) ? "No respondió a la última búsqueda en la red" : "Disponibilidad sin comprobar" }; root.Children.Add(status);
         var favorite = new Button { Width = 30, MinWidth = 0, Height = 30, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 8, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = entry.Favorite ? "Quitar de favoritos" : "Añadir a favoritos" };
         favorite.Content = new System.Windows.Shapes.Path { Data = Geometry.Parse("M10,1 L12.8,7 L19.5,7.8 L14.5,12.4 L16,19 L10,15.7 L4,19 L5.5,12.4 L.5,7.8 L7.2,7 Z"), Width = 18, Height = 18, Stretch = Stretch.Uniform, Stroke = Brushes.White, StrokeThickness = 1.3, Fill = entry.Favorite ? Brushes.Gold : Brushes.Transparent };
@@ -94,19 +130,33 @@ public partial class MainWindow
     {
         if (_checkingDevicePresence || _sessionWindow || !IsVisible || WindowState == WindowState.Minimized || Environment.GetCommandLineArgs().Any(a => a.EndsWith("-verify", StringComparison.Ordinal))) return;
         _checkingDevicePresence = true;
+        _networkScanStatus = "Buscando equipos disponibles…"; RefreshSavedCards();
         try
         {
+            var results = await LocalDiscovery.ScanAsync(_localConnectionCancellation.Token);
+            var now = Environment.TickCount64;
+            _networkCodeConflicts.Clear();
+            foreach (var group in results.GroupBy(d => d.Code))
+            {
+                if (group.Select(d => d.Fingerprint).Distinct().Skip(1).Any()) _networkCodeConflicts.Add(group.Key);
+                if (group.Key == PersistentDeviceIdentity.Code) continue;
+                _networkDevices[group.Key] = (group.First(), now);
+            }
+            foreach (var code in _networkDevices.Where(d => now - d.Value.Seen > 45_000).Select(d => d.Key).ToArray()) _networkDevices.Remove(code);
+            foreach (var code in _reachableDevices.Keys.ToArray()) _reachableDevices[code] = _networkDevices.ContainsKey(code);
+            foreach (var code in _networkDevices.Keys) _reachableDevices[code] = true;
+            // Older hosts answer code lookups but do not advertise a LAN roster.
             using var limit = new SemaphoreSlim(4);
-            await Task.WhenAll(DeviceBookStore.Load().Where(d => d.Code != PersistentDeviceIdentity.Code).Take(32).Select(async entry =>
+            await Task.WhenAll(DeviceBookStore.Load().Where(d => d.Code != PersistentDeviceIdentity.Code && !_networkDevices.ContainsKey(d.Code)).Take(32).Select(async entry =>
             {
                 await limit.WaitAsync(_localConnectionCancellation.Token);
-                try { _reachableDevices[entry.Code] = await LocalDiscovery.FindAsync(entry.Code, _localConnectionCancellation.Token, timeout: TimeSpan.FromMilliseconds(700)) is not null; }
+                try { _reachableDevices[entry.Code] = await LocalDiscovery.FindAsync(entry.Code, _localConnectionCancellation.Token, timeout: TimeSpan.FromMilliseconds(450)) is not null; }
                 finally { limit.Release(); }
             }));
-            RefreshSavedCards();
+            _networkScanStatus = _networkDevices.Count == 0 ? "No se encontraron equipos. Actualiza GallineroDesk en las otras PCs y activa «Disponible en la red local»." : $"{_networkDevices.Count} equipo(s) detectado(s) · Selecciona uno para conectar · Se actualiza cada 15 segundos";
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) { StatusTextBlock.Text = "No se pudo comprobar la disponibilidad: " + error.Message; }
-        finally { _checkingDevicePresence = false; }
+        catch (Exception error) { _networkScanStatus = "No se pudo buscar en la red: " + error.Message; }
+        finally { _checkingDevicePresence = false; if (!_localConnectionCancellation.IsCancellationRequested) RefreshSavedCards(); }
     }
 }
