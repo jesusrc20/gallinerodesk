@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>GallineroDesk</AssemblyName>
     <RootNamespace>ReaRemote</RootNamespace>
-    <Version>0.15.1</Version>
+    <Version>0.15.2</Version>
     <Title>GallineroDesk</Title>
     <Product>GallineroDesk</Product>
     <Description>Asistencia remota segura mediante un código único por equipo.</Description>

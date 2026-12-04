@@ -16,10 +16,10 @@ internal static class LocalDiscovery
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public static async Task<LocalDeviceEndpoint?> FindAsync(string code, CancellationToken cancellationToken,
-        IEnumerable<IPEndPoint>? destinations = null, TimeSpan? timeout = null, IEnumerable<IPEndPoint>? directoryGateways = null)
+        IEnumerable<IPEndPoint>? destinations = null, TimeSpan? timeout = null, IEnumerable<IPEndPoint>? directoryGateways = null, bool includeNeighbors = true)
     {
         if (!ValidCode(code)) throw new ArgumentException("Introduce un código de nueve dígitos.", nameof(code));
-        var results = await QueryAsync(code, cancellationToken, destinations, timeout ?? TimeSpan.FromMilliseconds(2200), true, directoryGateways).ConfigureAwait(false);
+        var results = await QueryAsync(code, cancellationToken, destinations, timeout ?? TimeSpan.FromMilliseconds(2200), includeNeighbors, directoryGateways).ConfigureAwait(false);
         if (results.Select(d => d.Fingerprint).Distinct().Skip(1).Any()) throw new System.IO.InvalidDataException("Dos equipos anuncian el mismo código con identidades diferentes. Revisa las instalaciones antes de conectar.");
         return results.FirstOrDefault();
     }
@@ -237,6 +237,7 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
     private readonly Task _loop;
     private readonly string _code;
     private readonly LocalDiscoveryDirectory? _directory;
+    private readonly Func<string, CancellationToken, Task<LocalDeviceEndpoint?>> _directLookup;
     private readonly bool _explicitDirectory;
     private readonly List<Task> _directoryTasks = [];
     private readonly object _budgetLock = new();
@@ -248,13 +249,15 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
 
     public LocalDiscoveryResponder(string code, int tcpPort, string fingerprint, IPEndPoint? listenOn = null,
         Func<string>? name = null, Func<bool>? passwordEnabled = null, Func<int>? sessions = null,
-        Func<CancellationToken, Task<IReadOnlyList<LocalDeviceEndpoint>>>? neighbors = null)
+        Func<CancellationToken, Task<IReadOnlyList<LocalDeviceEndpoint>>>? neighbors = null,
+        Func<string, CancellationToken, Task<LocalDeviceEndpoint?>>? directLookup = null)
     {
         if (!LocalDiscovery.ValidCode(code) || !UpdateClient.IsHash(fingerprint) || tcpPort is < 1024 or > 65535)
             throw new ArgumentException("La identidad de descubrimiento no es válida.");
         _code = code;
         _socket = LocalDiscovery.CreateSocket(listenOn ?? new IPEndPoint(IPAddress.Any, LocalDiscovery.Port));
         _explicitDirectory = neighbors is not null;
+        _directLookup = directLookup ?? ((requested, ct) => LocalDiscovery.FindAsync(requested, ct, timeout: TimeSpan.FromMilliseconds(1100), includeNeighbors: false));
         if (neighbors is not null || listenOn is null) _directory = new(neighbors ?? (ct => LocalDiscovery.ScanAsync(ct, timeout: TimeSpan.FromMilliseconds(650), includeNeighbors: false)));
         _loop = ReceiveAsync(code, tcpPort, fingerprint, name, passwordEnabled, sessions);
     }
@@ -308,6 +311,12 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
         try
         {
             var neighbors = await GetNeighborsAsync(peer.Address, _cancellation.Token).ConfigureAwait(false);
+            if (request.Type == "find" && request.Code != _code && !neighbors.Any(d => d.Code == request.Code))
+            {
+                var recovered = await _directLookup(request.Code, _cancellation.Token).ConfigureAwait(false);
+                if (recovered is not null && recovered.Code == request.Code && recovered.DiscoveredVia is null && LocalDiscovery.IsPrivateAddress(recovered.Address) && LocalDiscovery.IsLocalAddress(recovered.Address))
+                    neighbors = new[] { recovered };
+            }
             foreach (var endpoint in neighbors.Where(d => request.Type == "scan" || d.Code == request.Code).Take(64))
             {
                 lock (_budgetLock)
@@ -340,7 +349,13 @@ internal sealed class LocalDiscoveryResponder : IAsyncDisposable
         var matches = neighbors.Where(d => d.Code == code && d.DiscoveredVia is null && d.Gateway is null &&
             LocalDiscovery.IsPrivateAddress(d.Address) && LocalDiscovery.IsLocalAddress(d.Address)).ToArray();
         if (matches.Select(d => d.Fingerprint).Distinct().Skip(1).Any()) throw new System.IO.InvalidDataException("El código corresponde a más de una identidad en la red.");
-        return matches.FirstOrDefault(d => d.Fingerprint == fingerprint);
+        var cached = matches.FirstOrDefault(d => d.Fingerprint == fingerprint);
+        if (cached is not null) return cached;
+        // A short broadcast round may omit a Wi-Fi peer. Recheck the requested
+        // code directly instead of turning a partial roster into unavailability.
+        var recovered = await _directLookup(code, token).ConfigureAwait(false);
+        return recovered is not null && recovered.Code == code && recovered.Fingerprint == fingerprint && recovered.DiscoveredVia is null && recovered.Gateway is null &&
+            LocalDiscovery.IsPrivateAddress(recovered.Address) && LocalDiscovery.IsLocalAddress(recovered.Address) ? recovered : null;
     }
 
     public async ValueTask DisposeAsync()

@@ -34,6 +34,16 @@ internal static class LocalBridgeSmoke
             target.ChatReceived += chat => { if (chat.Text == "chat-a-traves-del-puente") receivedChat.TrySetResult(); };
             await target.StartAsync(0);
             var actual = new LocalDeviceEndpoint(target.SessionCode, local, target.Port, target.Fingerprint, target.DisplayName, 7, true);
+            var recoveries = 0;
+            await using (var partial = new LocalDiscoveryResponder("333444555", 49152, new string('A', 64), new(IPAddress.Loopback, 0),
+                neighbors: _ => Task.FromResult<IReadOnlyList<LocalDeviceEndpoint>>([]),
+                directLookup: (code, _) => { recoveries++; return Task.FromResult<LocalDeviceEndpoint?>(code == actual.Code ? actual : null); }))
+            {
+                var recovered = await partial.ResolveBridgeTargetAsync(IPAddress.Loopback, actual.Code, actual.Fingerprint, CancellationToken.None);
+                Require(recovered?.Port == actual.Port && recoveries == 1, "Una lista inicial incompleta impidió resolver el destino activo por código.");
+                var discovered = await LocalDiscovery.FindAsync(actual.Code, CancellationToken.None, new[] { new IPEndPoint(IPAddress.Loopback, partial.DiscoveryPort) }, TimeSpan.FromMilliseconds(250));
+                Require(discovered?.Address.Equals(actual.Address) == true, "El equipo no apareció por código al faltar en la caché inicial.");
+            }
             await using var gateway = new RemoteHost(IPAddress.Loopback)
             {
                 EnableAudio = false, ClientCertificateAllowed = _ => true,
