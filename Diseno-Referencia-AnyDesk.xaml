@@ -1,0 +1,124 @@
+<!-- Recreacion visual independiente basada en la captura aportada por el usuario.
+     No contiene codigo ni recursos originales de AnyDesk.
+     WPF / XAML: solo interfaz; no implementa conexiones ni cambios del sistema. -->
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="White" FontFamily="Segoe UI" FontSize="16"
+             MinWidth="540" MinHeight="600">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="Accent" Color="#F4433C" />
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="23" />
+            <Setter Property="Foreground" Value="#777777" />
+            <Setter Property="Margin" Value="0,20,0,16" />
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Margin" Value="0,12,0,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="18" />
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#252525" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#DDDDDD" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Segment" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" Padding="12,16">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Segment" Property="Background" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Segment" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Segment" Property="BorderBrush" Value="#252525" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style TargetType="Separator">
+            <Setter Property="Margin" Value="0,20,0,0" />
+            <Setter Property="Background" Value="#CCCCCC" />
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" BorderBrush="#CCCCCC" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="▣" ToolTip="Pantalla" BorderBrush="{StaticResource Accent}" BorderThickness="0,0,0,3" />
+                <Button Content="☏" ToolTip="Comunicacion" />
+                <Button Content="ϟ" ToolTip="Acciones" />
+                <Button Content="⌨" ToolTip="Teclado" />
+                <Button Content="◇" ToolTip="Permisos" />
+                <Button Content="✎" ToolTip="Anotaciones" />
+                <Button Content="☰" ToolTip="Menu" />
+            </StackPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="14,0,14,24">
+                <TextBlock Text="Modo trabajo" Style="{StaticResource SectionTitle}" />
+                <UniformGrid Columns="3" Margin="12,0">
+                    <RadioButton Content="Eficiencia" GroupName="WorkMode" IsChecked="True" />
+                    <RadioButton Content="Vídeo · beta" GroupName="WorkMode" />
+                    <RadioButton Content="Juegos · beta" GroupName="WorkMode" />
+                </UniformGrid>
+                <CheckBox Content="Captura del ratón" Margin="0,24,0,0" />
+                <TextBlock Text="Pantallas" Style="{StaticResource SectionTitle}" />
+                <UniformGrid Columns="2" Margin="12,0">
+                    <RadioButton Content="1" GroupName="Monitor" IsChecked="True" />
+                    <RadioButton Content="2" GroupName="Monitor" />
+                </UniformGrid>
+                <TextBlock Text="Vista" Style="{StaticResource SectionTitle}" />
+                <UniformGrid Columns="3" Margin="12,0,12,12">
+                    <RadioButton Content="Tamaño original" GroupName="ViewMode" />
+                    <RadioButton Content="Reducido" GroupName="ViewMode" />
+                    <RadioButton Content="Ajustado" GroupName="ViewMode" IsChecked="True" />
+                </UniformGrid>
+                <Button Content="⛶  Modo de pantalla completa" HorizontalAlignment="Left" FontSize="18" Padding="0,10" />
+                <Button Content="▣  Ajustar resolución" HorizontalAlignment="Left" FontSize="18" Padding="0,10" />
+                <CheckBox Content="Modo nocturno" />
+                <Separator />
+                <TextBlock Text="Calidad" Style="{StaticResource SectionTitle}" />
+                <UniformGrid Columns="3" Margin="12,0,12,12">
+                    <RadioButton Content="Fiel al original" GroupName="Quality" IsChecked="True" />
+                    <RadioButton Content="Equilibrado" GroupName="Quality" />
+                    <RadioButton Content="De rápida reacción" GroupName="Quality" />
+                </UniformGrid>
+                <CheckBox Content="Conservar detalles" />
+                <CheckBox Content="Reconocer tipo de conexión" IsChecked="True" />
+                <Separator />
+                <TextBlock Text="Asistentes" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Presentar otro cursor del ratón" Style="{StaticResource SectionTitle}" FontSize="21" />
+                <UniformGrid Columns="3" Margin="12,0,12,12">
+                    <RadioButton Content="Desactivado" GroupName="CursorMode" />
+                    <RadioButton Content="Mostrar" GroupName="CursorMode" />
+                    <RadioButton Content="Automático" GroupName="CursorMode" IsChecked="True" />
+                </UniformGrid>
+                <CheckBox Content="Siga el cursor remoto" />
+                <CheckBox Content="Seguir foco de la ventana remota" />
+                <CheckBox Content="Asistencia de deslizamiento de ventanas" />
+                <TextBlock Text="Referencia visual independiente · controles sin lógica de sesión"
+                           Foreground="#888888" FontSize="12" Margin="0,24,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

@@ -1258,16 +1258,17 @@ public partial class MainWindow : Window
         x = 0;
         y = 0;
         var source = image.Source;
-        if (source is null || source.Width <= 0 || source.Height <= 0 || surface.ActualWidth <= 0 || surface.ActualHeight <= 0)
+        if (source is null || source.Width <= 0 || source.Height <= 0 || image.ActualWidth <= 0 || image.ActualHeight <= 0 || surface.ActualWidth <= 0 || surface.ActualHeight <= 0)
         {
             return false;
         }
 
-        var scale = Math.Min(surface.ActualWidth / source.Width, surface.ActualHeight / source.Height);
+        var imageOrigin = image.TranslatePoint(new System.Windows.Point(0, 0), surface);
+        var scale = image.Stretch == Stretch.None ? 1d : Math.Min(image.ActualWidth / source.Width, image.ActualHeight / source.Height);
         var displayWidth = source.Width * scale;
         var displayHeight = source.Height * scale;
-        var offsetX = (surface.ActualWidth - displayWidth) / 2d;
-        var offsetY = (surface.ActualHeight - displayHeight) / 2d;
+        var offsetX = imageOrigin.X + (image.ActualWidth - displayWidth) / 2d;
+        var offsetY = imageOrigin.Y + (image.ActualHeight - displayHeight) / 2d;
         var position = e.GetPosition(surface);
         if (!ReferenceEquals(Mouse.Captured, surface) && (position.X < offsetX || position.X > offsetX + displayWidth || position.Y < offsetY || position.Y > offsetY + displayHeight))
         {
@@ -1393,6 +1394,12 @@ public partial class MainWindow : Window
         }
         _autoStartProcessed = true;
         if (_sessionWindow) return;
+        var displayVerificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--display-verify");
+        if (displayVerificationIndex >= 0)
+        {
+            await VerifyDisplayPanelAsync(Environment.GetCommandLineArgs().ElementAtOrDefault(displayVerificationIndex + 1) ?? "analysis-demo/display");
+            return;
+        }
         var localVerificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--local-verify");
         if (localVerificationIndex >= 0)
         {

@@ -34,6 +34,8 @@ La aplicación instalada se inicia al iniciar sesión en Windows y permanece en 
 
 ## Vídeo
 
+La versión local 0.15.3 incorpora el panel **Pantalla y rendimiento**, inspirado en la referencia visual compartida: perfiles Eficiencia/Equilibrado/Fluido, selección de monitor, vista Original/Reducido/Ajustado, pantalla completa, calidad, cursor local y audio. Los ajustes avanzados conservan códec, FPS, resolución transmitida y bitrate. Los cambios se envían al aplicar; la vista Original puede recortarse si supera el espacio disponible. No cambia la resolución física del equipo remoto. El panel se reutiliza por sesión y sus estadísticas se actualizan una vez por segundo.
+
 JPEG adaptativo funciona sin descargas adicionales. La instalación prepara en segundo plano un motor FFmpeg LGPL descargado directamente de su proveedor, con SHA-256 del paquete y de cada componente fijados en `Assets/video-runtime.json`. Descarga inicial aproximada: 79 MB por PC. Conserva el paquete original con sus licencias y documentación en `%LOCALAPPDATA%\GallineroDesk\video`. Los binarios de ese proveedor no se redistribuyen dentro del instalador de GallineroDesk.
 
 H.264, H.265 y AV1 utilizan codificadores disponibles en la GPU; si no están disponibles se conserva una alternativa compatible. El modo automático prefiere H.265/H.264. Calidad de vídeo permite elegir códec, FPS objetivo, límite de resolución y bitrate, y preparar/verificar el motor. La barra diferencia FPS decodificados y mostrados, objetivo, caudal recibido y RTT. El objetivo no garantiza el rendimiento del equipo o de la red. Las sesiones ocultas pausan vídeo; las capturas y buffers se comparten y reutilizan.

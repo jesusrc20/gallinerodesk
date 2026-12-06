@@ -13,7 +13,10 @@ $publicRepository = 'jesusrc20/gallinerodesk-updates'
 $version = [string]$project.Project.PropertyGroup[0].Version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'La version estable debe tener formato X.Y.Z.' }
 $commit = (& git -C $projectRoot rev-parse HEAD).Trim()
-if (& git -C $projectRoot status --porcelain) { throw 'Guarda y sube los cambios antes de publicar.' }
+if ((& git -C $projectRoot status --porcelain --untracked-files=no) -or
+    (& git -C $projectRoot ls-files --others --exclude-standard src tools installer)) {
+    throw 'Guarda y sube los cambios del codigo antes de publicar.'
+}
 $remoteHead = & git -C $projectRoot ls-remote origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or $remoteHead -notmatch "^$commit\s") { throw 'El commit local debe coincidir con main del repositorio fuente.' }
 

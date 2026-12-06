@@ -14,6 +14,9 @@ public partial class MainWindow
     private DispatcherTimer? _videoStatisticsTimer;
     private long _lastRecordingFrame;
     private int _videoDirty;
+    private VideoSettingsWindow? _sessionVideoSettings;
+    private string _sessionView = "Fit";
+    private bool _sessionShowCursor = true;
     private void CountPresentedFrame(object? sender, EventArgs e)
     { if (Interlocked.Exchange(ref _videoDirty, 0) == 1) _viewer.FramePresented(); }
     private void InitializeVideoExperience()
@@ -47,13 +50,34 @@ public partial class MainWindow
         Closed += (_, _) => { CompositionTarget.Rendering -= CountPresentedFrame; _videoStatisticsTimer.Stop(); Interlocked.Exchange(ref _pendingNativeFrame, null)?.Dispose(); };
         if (ViewerSendFileButton.Parent is System.Windows.Controls.Panel toolbar)
         {
-            var quality = new System.Windows.Controls.Button { Content = "Calidad de vídeo", Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("SecondaryButton") };
-            quality.Click += (_, _) => new VideoSettingsWindow(_viewer, _viewer.PreferredVideoSettings ?? _settings.Video, settings =>
+            var quality = new System.Windows.Controls.Button { Content = "Pantalla y rendimiento", Margin = new Thickness(8, 0, 0, 0), Style = (Style)FindResource("SecondaryButton") };
+            quality.Click += (_, _) => {
+              if (_sessionVideoSettings is not null) { _sessionVideoSettings.Activate(); return; }
+              _sessionVideoSettings = new VideoSettingsWindow(_viewer, _viewer.PreferredVideoSettings ?? _settings.Video, settings =>
             {
                 var primary = _workspaceOwner ?? this; primary._settings.Video = settings; _settings.Video = settings;
                 SettingsStore.Save(primary._settings);
-            }).Show(); toolbar.Children.Add(quality);
+            }, DisplayComboBox.ItemsSource as IEnumerable<DisplayInfo>, (DisplayComboBox.SelectedItem as DisplayInfo)?.Id,
+            id => DisplayComboBox.SelectedItem = DisplayComboBox.Items.OfType<DisplayInfo>().FirstOrDefault(d => d.Id == id),
+            ToggleFullscreen, ApplySessionPresentation, _sessionView, _sessionShowCursor, MuteAudioCheckBox.IsChecked == true,
+            () => PerformanceStatusTextBlock.Text) { Owner = DialogOwner };
+              _sessionVideoSettings.Closed += (_, _) => _sessionVideoSettings = null;
+              _sessionVideoSettings.Show();
+            }; toolbar.Children.Add(quality);
+            Closed += (_, _) => _sessionVideoSettings?.Close();
         }
+    }
+    private void ApplySessionPresentation(string view, bool showCursor, bool muted)
+    {
+        _sessionView = view; _sessionShowCursor = showCursor;
+        foreach (var image in new[] { RemoteImage, FullscreenRemoteImage })
+        {
+            image.Stretch = view == "Original" ? Stretch.None : Stretch.Uniform;
+            image.MaxWidth = view == "Reduced" ? 960 : double.PositiveInfinity;
+            image.MaxHeight = view == "Reduced" ? 540 : double.PositiveInfinity;
+        }
+        RemoteSurface.Cursor = FullscreenRemoteSurface.Cursor = showCursor ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
+        MuteAudioCheckBox.IsChecked = muted;
     }
     private void PresentNativeFrame(DecodedVideoFrame frame)
     {
