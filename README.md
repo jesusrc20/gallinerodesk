@@ -4,6 +4,8 @@ Asistencia por código de nueve dígitos en la misma red local. Código fuente p
 
 ## Instalar y conectar
 
+Desde 0.15.4, Inicio usa una barra de nueva conexión, una tarjeta del código propio con copia directa y filtros Todos/Favoritos/Recientes/Descubiertos con búsqueda por nombre, código o grupo. Se conservan las conexiones y sus pestañas. El buscador agrupa cambios durante 200 ms y las miniaturas cifradas se reutilizan en una caché acotada de 32 entradas durante 20 segundos, invalidada al guardar o borrar una vista previa. El estado de red sigue disponible en su panel desplegable. El XAML aplicado está en `src/ReaRemote/HomeDashboard.xaml`; `Diseno-Principal-Referencia-AnyDesk.xaml` es una maqueta independiente, no el diseño interno de AnyDesk.
+
 Instala el MSI con el usuario de Windows que utilizará el programa y abre GallineroDesk en ambas PCs. No requiere instalar .NET, Git ni GitHub CLI.
 
 1. La PC que recibe conexiones muestra su código y «Disponible en esta red».

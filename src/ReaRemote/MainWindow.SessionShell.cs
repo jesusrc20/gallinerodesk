@@ -25,32 +25,7 @@ public partial class MainWindow
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += networkChanged;
         Closed += (_, _) => System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= networkChanged;
         Closed += (_, _) => { foreach (var window in _actionWindows.Values.ToArray()) window.Close(); };
-        if (HomeTab.Content is ScrollViewer { Content: StackPanel home })
-        {
-            home.MaxWidth = double.PositiveInfinity; home.HorizontalAlignment = HorizontalAlignment.Stretch;
-            // Keep identity, connection and network status together above device cards.
-            var quick = (Border)QuickConnectCodeTextBox.Parent.GetVisualAncestor<Border>();
-            var identity = (Border)SessionCodeTextBox.Parent.GetVisualAncestor<Border>();
-            if (quick.Parent is Panel quickParent && identity.Parent is Panel identityParent)
-            {
-                quickParent.Children.Remove(quick); identityParent.Children.Remove(identity);
-                if (identityParent.Parent is Grid legacyDetails) legacyDetails.Visibility = Visibility.Collapsed;
-                AvailabilityTextBlock.Visibility = Visibility.Collapsed;
-                if (ToggleAvailabilityButton.Parent is Panel toggleParent) toggleParent.Children.Remove(ToggleAvailabilityButton);
-                SessionCodeTextBox.Margin = new Thickness(0, 10, 0, 0); SessionCodeTextBox.FontSize = 30;
-                if (identity.Child is StackPanel identityFields && identityFields.Children.OfType<Grid>().FirstOrDefault()?.Children.OfType<StackPanel>().FirstOrDefault() is { } identityHeader)
-                    foreach (var caption in identityHeader.Children.OfType<TextBlock>().Skip(1)) caption.Visibility = Visibility.Collapsed;
-                var hero = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-                hero.ColumnDefinitions.Add(new() { Width = new GridLength(320) }); hero.ColumnDefinitions.Add(new() { Width = new GridLength(18) }); hero.ColumnDefinitions.Add(new());
-                quick.Margin = new Thickness(0); identity.Margin = new Thickness(0); Grid.SetColumn(quick, 2); hero.Children.Add(identity); hero.Children.Add(quick);
-                quick.Padding = new Thickness(18); QuickConnectionStatusTextBlock.Visibility = Visibility.Collapsed;
-                if (QuickConnectCodeTextBox.Parent is FrameworkElement codeRow) codeRow.Margin = new Thickness(0, 10, 0, 0);
-                if (QuickConnectionPasswordBox.Parent is FrameworkElement passwordColumn && passwordColumn.Parent is FrameworkElement passwordRow) passwordRow.Margin = new Thickness(0, 8, 0, 0);
-                _rememberConnection.Margin = new Thickness(0, 5, 0, 0); _rememberConnection.FontSize = 12;
-                home.Children.Insert(2, hero);
-            }
-            home.Children.Insert(3, BuildReadinessPanel());
-        }
+        if (HomeTab.Content is ScrollViewer { Content: StackPanel home }) InitializeHomeDashboard(home);
     }
     private void AttachSessionTab(MainWindow child, string code, string? name)
     {

@@ -1394,6 +1394,12 @@ public partial class MainWindow : Window
         }
         _autoStartProcessed = true;
         if (_sessionWindow) return;
+        var homeVerificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--home-verify");
+        if (homeVerificationIndex >= 0)
+        {
+            await VerifyHomeDashboardAsync(Environment.GetCommandLineArgs().ElementAtOrDefault(homeVerificationIndex + 1) ?? "analysis-demo/home");
+            return;
+        }
         var displayVerificationIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--display-verify");
         if (displayVerificationIndex >= 0)
         {
