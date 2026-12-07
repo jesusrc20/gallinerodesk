@@ -96,7 +96,11 @@ public partial class MainWindow
             switch (button.Content?.ToString())
             {
                 case "Bloquear Windows": extra.Add(button); break;
-                case "Calidad de vídeo": extra.Add(button); break;
+                case "Calidad de vídeo":
+                case "Pantalla y rendimiento":
+                    button.Content = "Configuración avanzada de pantalla";
+                    extra.Add(button);
+                    break;
                 case "Explorar archivos": Icon(button, "\uE8A5", "Archivos"); break;
                 case "Transferencias": Icon(button, "\uE8AB", "Transferencias"); break;
             }
@@ -114,6 +118,23 @@ public partial class MainWindow
         toolbar.Children.Remove(child.DisconnectButton);
         child.DisconnectButton.Margin = new Thickness(8, 0, 0, 0);
         toolbar.Children.Add(child.DisconnectButton);
+        if (toolbar.Parent is StackPanel header)
+        {
+            var index = header.Children.IndexOf(toolbar);
+            header.Children.Remove(toolbar);
+            var row = new DockPanel();
+            DockPanel.SetDock(toolbar, Dock.Right);
+            row.Children.Add(toolbar);
+            var peer = new TextBlock
+            {
+                Text = "●  Conectado  ·  " + ConnectionRequestWindow.FormatCode(child.ViewerCodeTextBox.Text),
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 10, 0)
+            };
+            peer.SetResourceReference(TextBlock.ForegroundProperty, "DashboardInk");
+            row.Children.Add(peer);
+            header.Children.Insert(index, row);
+        }
         more.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = more };
