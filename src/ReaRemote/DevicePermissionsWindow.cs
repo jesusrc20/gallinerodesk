@@ -6,6 +6,17 @@ using Button = System.Windows.Controls.Button;
 namespace ReaRemote;
 internal sealed class DevicePermissionsWindow : Window
 {
+    public SessionPermissions DefaultPermissions { get; private set; }
+    public DevicePermissionsWindow(SessionPermissions defaults, string? code = null)
+    {
+        Title = "Permisos de acceso · GallineroDesk"; Width = 590; Height = 615; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        DefaultPermissions = defaults;
+        Content = new DevicePermissionsView(defaults, permissions => { DefaultPermissions = permissions; DialogResult = true; }, code);
+    }
+}
+
+internal sealed class DevicePermissionsView : System.Windows.Controls.UserControl
+{
     private readonly ComboBox _profiles = new() { Margin = new Thickness(0, 12, 0, 12) };
     private readonly CheckBox _inherit = new() { Content = "Usar permisos predeterminados", Margin = new Thickness(0, 0, 0, 16) };
     private readonly CheckBox[] _checks;
@@ -15,10 +26,11 @@ internal sealed class DevicePermissionsWindow : Window
     private bool _loading;
     private bool _unverifiedProfile;
     private sealed record UnverifiedDevice(string Name, string Code) { public override string ToString() => Name + " · " + ConnectionRequestWindow.FormatCode(Code) + " · pendiente"; }
-    public SessionPermissions DefaultPermissions { get; private set; }
-    public DevicePermissionsWindow(SessionPermissions defaults)
+    private SessionPermissions DefaultPermissions { get; set; }
+
+    public DevicePermissionsView(SessionPermissions defaults, Action<SessionPermissions> onSaved, string? code = null)
     {
-        DefaultPermissions = defaults; Title = "Permisos de acceso · GallineroDesk"; Width = 590; Height = 615; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        DefaultPermissions = defaults;
         var panel = new StackPanel { Margin = new Thickness(26) }; Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Children.Add(new TextBlock { Text = "Permisos que concede este equipo", FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = "Define un perfil general y excepciones para las PCs que ya se han conectado a este equipo.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
@@ -30,10 +42,13 @@ internal sealed class DevicePermissionsWindow : Window
         foreach (var check in _checks) panel.Children.Add(check);
         panel.Children.Add(new TextBlock { Text = "Los perfiles se vinculan a la identidad autenticada, no al nombre ni al código anunciado. Se aplican a nuevas conexiones; reconecta las sesiones activas.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 16), Foreground = System.Windows.Media.Brushes.DimGray });
         var save = new Button { Content = "Guardar permisos", IsDefault = true }; panel.Children.Add(save);
-        save.Click += (_, _) => { Capture(); foreach (var pair in _pending) ControllerPermissionStore.Default.SetPermissions(pair.Key, pair.Value); DialogResult = true; };
+        save.Click += (_, _) => { Capture(); foreach (var pair in _pending) ControllerPermissionStore.Default.SetPermissions(pair.Key, pair.Value); onSaved(DefaultPermissions); };
         _profiles.SelectionChanged += (_, _) => { if (!_loading) Capture(); LoadProfile(); };
         _inherit.Click += (_, _) => { foreach (var check in _checks) check.IsEnabled = _inherit.IsChecked != true; };
-        _loading = true; _profiles.SelectedIndex = 0; _loading = false; LoadProfile();
+        _loading = true;
+        _profiles.SelectedItem = code is null ? _profiles.Items[0] : _profiles.Items.Cast<object>().FirstOrDefault(item => item is ControllerPermissionEntry entry && entry.Code == code || item is UnverifiedDevice device && device.Code == code) ?? _profiles.Items[0];
+        _loading = false;
+        LoadProfile();
     }
     private SessionPermissions Read() => new(_checks[0].IsChecked == true, _checks[1].IsChecked == true, _checks[2].IsChecked == true, _checks[3].IsChecked == true, _checks[4].IsChecked == true, _checks[5].IsChecked == true, _checks[6].IsChecked == true);
     private void Capture() { if (_unverifiedProfile) return; if (_currentFingerprint is null) DefaultPermissions = Read(); else _pending[_currentFingerprint] = _inherit.IsChecked == true ? null : Read(); }

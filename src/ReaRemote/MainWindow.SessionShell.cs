@@ -37,21 +37,19 @@ public partial class MainWindow
         if (viewerArea is not null) viewerArea.Visibility = Visibility.Collapsed;
         child.ShellRoot.Children.Remove(child.MainRoot);
         child.MainRoot.Children.Remove(child.FullscreenOverlay);
-        var wrapper = new Grid { Background = (Brush)FindResource("WindowBrush") }; wrapper.RowDefinitions.Add(new()); wrapper.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        var wrapper = new Grid(); wrapper.SetResourceReference(Panel.BackgroundProperty, "DashboardBackground"); wrapper.RowDefinitions.Add(new()); wrapper.RowDefinitions.Add(new() { Height = GridLength.Auto });
         wrapper.Children.Add(content);
         var statusParent = (DockPanel)child.StatusTextBlock.Parent; statusParent.Children.Remove(child.StatusTextBlock);
-        var footer = new Border { Padding = new Thickness(14, 8, 14, 8), Background = System.Windows.Media.Brushes.White, Child = child.StatusTextBlock };
+        var footer = new Border { Padding = new Thickness(14, 8, 14, 8), Child = child.StatusTextBlock };
+        footer.SetResourceReference(Border.BackgroundProperty, "DashboardSurface");
+        child.StatusTextBlock.SetResourceReference(TextBlock.ForegroundProperty, "DashboardMuted");
         Grid.SetRow(footer, 1); wrapper.Children.Add(footer); Grid.SetRowSpan(child.FullscreenOverlay, 2); wrapper.Children.Add(child.FullscreenOverlay);
-        var header = new DockPanel();
-        var close = new Button { Content = "×", Width = 25, MinWidth = 0, Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(12, 0, 0, 0), ToolTip = "Cerrar esta conexión", Style = (Style)FindResource("SubtleButton") };
-        DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
-        var label = new TextBlock { Text = string.IsNullOrWhiteSpace(name) ? ConnectionRequestWindow.FormatCode(code) : name, MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = code };
-        header.Children.Add(label);
-        var tab = new TabItem { Header = header, Content = wrapper, ToolTip = code, Tag = "Pending" };
-        _sessionTabs[child] = tab; SessionTabs.Items.Insert(SessionTabs.Items.IndexOf(OverviewTab), tab); SessionTabs.SelectedItem = tab;
+        var tab = new TabItem { Content = wrapper, ToolTip = code, Tag = "Pending" };
+        _sessionTabs[child] = tab;
+        SessionTabs.Items.Insert(SessionTabs.Items.IndexOf(OverviewTab), tab);
+        SessionTabs.SelectedItem = tab;
         CompactSessionToolbar(child);
-        close.Click += async (_, _) => await CloseSessionTabAsync(child);
-        child._viewer.ConnectionStateChanged += (connected, _) => Dispatcher.BeginInvoke(() => { label.Opacity = connected ? 1 : .55; if (connected) { tab.Tag = null; if (child._viewer.HostName is { } hostName) label.Text = hostName; } if (viewerArea is not null) viewerArea.Visibility = connected ? Visibility.Visible : Visibility.Collapsed; child.ConnectionSetupPanel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible; });
+        child._viewer.ConnectionStateChanged += (connected, _) => Dispatcher.BeginInvoke(() => { if (connected) { tab.Tag = null; SessionListToggle.IsChecked = true; } UpdateSidebarNavigation(); if (viewerArea is not null) viewerArea.Visibility = connected ? Visibility.Visible : Visibility.Collapsed; child.ConnectionSetupPanel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible; });
     }
     private void ConfigureInlineConnection(MainWindow child, string code, string? name)
     {
@@ -81,16 +79,41 @@ public partial class MainWindow
     {
         if (child.ViewerSendFileButton.Parent is not Panel toolbar) return;
         var extra = new List<Button> { child.RecordButton, child.RestartRemoteButton };
+        void Icon(Button button, string glyph, string label)
+        {
+            button.Content = new TextBlock { Text = glyph, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"), FontSize = 16 };
+            button.ToolTip = label;
+            System.Windows.Automation.AutomationProperties.SetName(button, label);
+            button.MinWidth = 0;
+            button.Width = 36;
+            button.Padding = new Thickness(5);
+            button.Style = (Style)FindResource("HeaderButton");
+        }
+        var display = new Button { Margin = new Thickness(8, 0, 0, 0) };
+        var more = new Button { Margin = new Thickness(8, 0, 0, 0) };
         foreach (var button in toolbar.Children.OfType<Button>().ToArray())
         {
-            if (button.Content?.ToString() == "Bloquear Windows") extra.Add(button);
-            if (button.Content?.ToString() == "Calidad de vídeo") button.Content = "Vídeo";
-            if (button.Content?.ToString() == "Explorar archivos") button.Content = "Archivos";
+            switch (button.Content?.ToString())
+            {
+                case "Bloquear Windows": extra.Add(button); break;
+                case "Calidad de vídeo": extra.Add(button); break;
+                case "Explorar archivos": Icon(button, "\uE8A5", "Archivos"); break;
+                case "Transferencias": Icon(button, "\uE8AB", "Transferencias"); break;
+            }
         }
-        child.FullscreenButton.Content = "Pantalla completa"; child.FullscreenButton.ToolTip = "Pantalla completa (F11)";
-        child.ViewerSendFileButton.Content = "Enviar archivo"; child.ViewerSendFolderButton.Content = "Carpeta";
+        Icon(child.FullscreenButton, "\uE740", "Pantalla completa (F11)");
+        Icon(child.ViewerSendFileButton, "\uE898", "Enviar archivo");
+        Icon(child.ViewerSendFolderButton, "\uE8B7", "Enviar carpeta");
+        Icon(display, "\uE7F4", "Pantalla y rendimiento");
+        Icon(more, "\uE712", "Más opciones");
+        display.Click += (_, _) => child.SessionDisplayOptions.Visibility =
+            child.SessionDisplayOptions.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         foreach (var button in extra) button.Visibility = Visibility.Collapsed;
-        var more = new Button { Content = "Más ▾", Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(8, 0, 0, 0) }; toolbar.Children.Add(more);
+        toolbar.Children.Insert(Math.Min(4, toolbar.Children.Count), display);
+        toolbar.Children.Add(more);
+        toolbar.Children.Remove(child.DisconnectButton);
+        child.DisconnectButton.Margin = new Thickness(8, 0, 0, 0);
+        toolbar.Children.Add(child.DisconnectButton);
         more.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = more };
@@ -110,10 +133,12 @@ public partial class MainWindow
         _sessionTabs.Remove(child); SessionTabs.Items.Remove(tab); tab.Content = null;
         child._exitApplication = true; child.Close();
         if (SessionTabs.SelectedItem is null) SessionTabs.SelectedItem = OverviewTab;
+        UpdateSidebarNavigation();
     }
     private async void SessionTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.Source != SessionTabs || _settings is null) return;
+        UpdateSidebarNavigation();
         await SyncSessionVisibilityAsync();
     }
     private async Task SyncSessionVisibilityAsync()
@@ -124,26 +149,6 @@ public partial class MainWindow
             try { if (!selected) { await pair.Key.ReleasePressedKeysAsync(); await pair.Key._viewer.ReleaseInputAsync(); } await pair.Key._viewer.SetVideoVisibleAsync(selected); }
             catch (Exception error) { StatusTextBlock.Text = error.Message; }
         }
-    }
-    private void Actions_Click(object sender, RoutedEventArgs e)
-    {
-        var menu = new ContextMenu { PlacementTarget = sender as FrameworkElement };
-        void Add(string title, Action action) { var item = new MenuItem { Header = title }; item.Click += (_, _) => action(); menu.Items.Add(item); }
-        Add("Libreta de equipos", () => AddressBook_Click(this, new RoutedEventArgs()));
-        Add("Permisos de este equipo", () => Permissions_Click(this, new RoutedEventArgs()));
-        Add("Chat", () => ToggleFloatingChat_Click(this, new RoutedEventArgs()));
-        Add("Estado y diagnóstico de red", ShowNetworkDiagnostics);
-        Add("Buscar equipos en la red", async () => await RefreshDevicePresenceAsync());
-        Add("Contraseña de conexión", () => OpenActionPanel("Contraseña de conexión", SectionOf(UnattendedPasswordBox)));
-        Add("Preferencias", () => OpenActionPanel("Preferencias", SectionOf(DisplayNameTextBox)));
-        Add("Detalles de este equipo", () => { if (HostFingerprintTextBox.Parent.GetVisualAncestor<Grid>() is FrameworkElement details) OpenActionPanel("Detalles de este equipo", details); });
-        Add("Inicio con Windows", () => OpenActionPanel("Inicio con Windows", SectionOf(StartWithWindowsCheckBox)));
-        Add("Actualizaciones", () => OpenActionPanel("Actualizaciones", SectionOf(AutomaticUpdatesCheckBox)));
-        Add("Historial de conexiones", () => OpenActionPanel("Historial de conexiones", SectionOf(ConnectionHistoryListBox)));
-        Add("Invitación temporal", () => OpenActionPanel("Invitación temporal", SectionOf(InvitationMinutesTextBox)));
-        Add("Conexiones y participantes", () => OpenActionPanel("Conexiones y participantes", ConnectionManagementPanel));
-        Add("Licencias", () => AuthenticationLicenses_Click(this, new RoutedEventArgs()));
-        menu.Items.Add(new Separator()); Add("Salir de GallineroDesk", ExitApplication); menu.IsOpen = true;
     }
     private static FrameworkElement SectionOf(DependencyObject control)
     {
@@ -161,18 +166,29 @@ public partial class MainWindow
         dialog.Closed += (_, _) => { ((ScrollViewer)dialog.Content).Content = null; content.Margin = oldMargin; content.Visibility = oldVisibility; if (parent is not null) parent.Children.Insert(Math.Min(index, parent.Children.Count), content); else if (sourceTab is not null) sourceTab.Content = content; _actionWindows.Remove(title); UpdateReadiness(); };
         dialog.Show();
     }
-    private async void AddressBook_Click(object sender, RoutedEventArgs e)
+    private void AddressBook_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new NetworkAddressBookWindow(_networkDevices.Values.Select(d => d.Endpoint).ToArray(), WakeDeviceAsync) { Owner = this };
-        dialog.ShowDialog(); RefreshDeviceBook();
-        if (dialog.ConnectCode is { } code) await OpenSessionWindowAsync(code, _networkDevices.GetValueOrDefault(code).Endpoint, promptForCredentials: true);
+        if (_dashboardBookTab is { } tab)
+        {
+            tab.Content = new NetworkAddressBookView(_networkDevices.Values.Select(d => d.Endpoint).ToArray(),
+                WakeDeviceAsync, async code => await OpenSessionWindowAsync(code, _networkDevices.GetValueOrDefault(code).Endpoint, promptForCredentials: true),
+                code => new DevicePermissionsView(_settings.DefaultPermissions, ApplyPermissions, code), RefreshDeviceBook);
+            SessionTabs.SelectedItem = OverviewTab;
+            NavigationTabs.SelectedItem = tab;
+            return;
+        }
     }
     private void Permissions_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new DevicePermissionsWindow(_settings.DefaultPermissions) { Owner = this };
         if (dialog.ShowDialog() != true) return;
-        _settings.DefaultPermissions = dialog.DefaultPermissions; SettingsStore.Save(_settings);
-        var p = _settings.DefaultPermissions;
+        ApplyPermissions(dialog.DefaultPermissions);
+    }
+
+    private void ApplyPermissions(SessionPermissions p)
+    {
+        _settings.DefaultPermissions = p;
+        SettingsStore.Save(_settings);
         PermissionScreenCheckBox.IsChecked = p.ViewScreen; PermissionControlCheckBox.IsChecked = p.ControlInput; PermissionAudioCheckBox.IsChecked = p.Audio;
         PermissionClipboardCheckBox.IsChecked = p.Clipboard; PermissionFilesCheckBox.IsChecked = p.Files; PermissionChatCheckBox.IsChecked = p.Chat; PermissionRestartCheckBox.IsChecked = p.Restart;
         if (_host is not null) _host.DefaultPermissions = p;

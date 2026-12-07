@@ -124,10 +124,19 @@ public partial class MainWindow
         var available = active || _reachableDevices.GetValueOrDefault(entry.Code);
         var failedProbe = _networkChecks.TryGetValue(entry.Code, out var networkCheck) && !networkCheck.Available;
         var conflict = _networkCodeConflicts.Contains(entry.Code);
-        var preview = !home || showPreview ? CardPreview(entry.Code) : null;
+        var preview = CardPreview(entry.Code);
         var useTheme = home && preview is null;
         var root = new Grid { Clip = new RectangleGeometry(new Rect(0, 0, 244, 170), 8, 8) };
-        if (useTheme) root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DashboardSurface");
+        if (useTheme)
+        {
+            root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "DashboardAccent");
+            root.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M1,1 H35 V24 H1 Z M18,24 V32 M10,32 H26"), Stroke = Brushes.White,
+                StrokeThickness = 2, Opacity = .28, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
         else
         {
             root.Background = new LinearGradientBrush(Color.FromRgb(39, 22, 63), Color.FromRgb(24, 49, 82), 35);
@@ -137,17 +146,13 @@ public partial class MainWindow
         var open = new Button { Style = (Style)FindResource("DeviceCardButton"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(14), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = "Conectar a " + entry.Alias };
         var body = new Grid(); body.RowDefinitions.Add(new() { Height = GridLength.Auto }); body.RowDefinitions.Add(new()); body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var name = new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Alias) ? entry.Code : entry.Alias, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 30, 0) }; body.Children.Add(name);
-        if (useTheme) name.SetResourceReference(TextBlock.ForegroundProperty, "DashboardInk");
+        if (home) name.Margin = new Thickness(16, 0, 30, 0);
         var group = new TextBlock { Text = network?.DiscoveredVia is not null ? "Red compartida" : entry.Group, ToolTip = network?.Gateway is not null ? "Conexión directa o mediante un enlace local cifrado, sin configurar direcciones." : null, Foreground = Brushes.WhiteSmoke, FontSize = 11, Opacity = .8, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 5, 0, 0) }; Grid.SetRow(group, 1); body.Children.Add(group);
-        if (useTheme) group.SetResourceReference(TextBlock.ForegroundProperty, "DashboardMuted");
+        if (home) group.Visibility = Visibility.Collapsed;
         var footer = new StackPanel();
         footer.Children.Add(new TextBlock { Text = conflict ? "Código duplicado · revisar instalación" : active ? "Conectado ahora" : failedProbe ? "Detectado · revisar conexión" : network is not null ? network.Sessions > 0 ? $"Disponible · {network.Sessions} sesión(es)" : "Disponible · Windows" : entry.LastConnectedAt is { } date ? $"{entry.LastDirection} · {date.ToLocalTime():dd/MM HH:mm}" : "Windows · Guardado", Foreground = conflict || failedProbe ? Brushes.Gold : Brushes.WhiteSmoke, FontSize = 11, Margin = new Thickness(0, 0, 0, 5) });
         footer.Children.Add(new TextBlock { Text = ConnectionRequestWindow.FormatCode(entry.Code), Foreground = Brushes.White, FontSize = 16, FontWeight = FontWeights.SemiBold }); Grid.SetRow(footer, 2); body.Children.Add(footer); open.Content = body; root.Children.Add(open);
-        if (useTheme)
-        {
-            ((TextBlock)footer.Children[0]).SetResourceReference(TextBlock.ForegroundProperty, "DashboardMuted");
-            ((TextBlock)footer.Children[1]).SetResourceReference(TextBlock.ForegroundProperty, "DashboardInk");
-        }
+        if (home && !conflict && !failedProbe) footer.Children[0].Visibility = Visibility.Collapsed;
         open.Click += async (_, _) =>
         {
             if (conflict) { ToastWindow.Notify("Código duplicado", "Dos equipos anuncian el mismo código con identidades diferentes. Revisa las instalaciones antes de conectar.", error: true); return; }
@@ -155,17 +160,16 @@ public partial class MainWindow
             var endpoint = _networkDevices.TryGetValue(entry.Code, out var found) ? found.Endpoint : network;
             await OpenSessionWindowAsync(entry.Code, endpoint, promptForCredentials: true);
         };
-        var status = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = failedProbe ? Brushes.Orange : available ? Brushes.LimeGreen : Brushes.SlateGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 42, 0, 0), ToolTip = active ? "Hay una sesión activa" : failedProbe ? networkCheck.Detail : available ? "Disponible en esta red" : _reachableDevices.ContainsKey(entry.Code) ? "No respondió a la última búsqueda en la red" : "Disponibilidad sin comprobar" }; root.Children.Add(status);
+        var status = new System.Windows.Shapes.Ellipse { Width = home ? 11 : 9, Height = home ? 11 : 9, Fill = failedProbe ? Brushes.Orange : available ? Brushes.LimeGreen : Brushes.SlateGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, home ? 18 : 42, 0, 0), ToolTip = active ? "Hay una sesión activa" : failedProbe ? networkCheck.Detail : available ? "Disponible en esta red" : _reachableDevices.ContainsKey(entry.Code) ? "No respondió a la última búsqueda en la red" : "Disponibilidad sin comprobar" }; root.Children.Add(status);
         var favorite = new Button { Width = 30, MinWidth = 0, Height = 30, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 8, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = entry.Favorite ? "Quitar de favoritos" : "Añadir a favoritos" };
         favorite.Content = new System.Windows.Shapes.Path { Data = Geometry.Parse("M10,1 L12.8,7 L19.5,7.8 L14.5,12.4 L16,19 L10,15.7 L4,19 L5.5,12.4 L.5,7.8 L7.2,7 Z"), Width = 18, Height = 18, Stretch = Stretch.Uniform, Stroke = Brushes.White, StrokeThickness = 1.3, Fill = entry.Favorite ? Brushes.Gold : Brushes.Transparent };
         if (home && favorite.Content is System.Windows.Shapes.Path star)
         {
-            if (useTheme) star.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "DashboardAccent");
-            if (entry.Favorite) star.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DashboardAccent");
+            if (entry.Favorite) star.Stroke = Brushes.Gold;
         }
         favorite.Click += (_, _) => { entry.Favorite = !entry.Favorite; DeviceBookStore.Upsert(entry); RefreshDeviceBook(); }; root.Children.Add(favorite);
         var menuButton = new Button { Content = "···", FontSize = 19, Width = 30, MinWidth = 0, Height = 30, Padding = new Thickness(0), Background = Brushes.Transparent, Foreground = Brushes.White, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 7, 7), ToolTip = "Opciones del equipo" }; root.Children.Add(menuButton);
-        if (useTheme) menuButton.SetResourceReference(Button.ForegroundProperty, "DashboardInk");
+
         menuButton.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = menuButton };
@@ -180,8 +184,8 @@ public partial class MainWindow
         var card = new Border { Width = 244, Height = 170, CornerRadius = new CornerRadius(8), ClipToBounds = true, Margin = new Thickness(0, 0, 12, 12), Child = root };
         if (home)
         {
-            card.BorderThickness = new Thickness(1, 1, 1, showPreview ? 3 : 1);
-            card.SetResourceReference(Border.BorderBrushProperty, showPreview ? "DashboardAccent" : "DashboardBorder");
+            card.BorderThickness = new Thickness(1);
+            card.SetResourceReference(Border.BorderBrushProperty, "DashboardBorder");
         }
         return card;
     }

@@ -118,7 +118,7 @@ public partial class MainWindow
         var code = string.Concat(value.Where(character => character is not (' ' or '-')));
         if (!LocalDiscovery.ValidCode(code)) { ShowConnectionStatus("Escribe el código de nueve dígitos del otro equipo."); return; }
         if (code == PersistentDeviceIdentity.Code) { ShowConnectionStatus("Ese es tu código. Escribe el código de la otra computadora."); return; }
-        if (!_sessionWindow && !Environment.GetCommandLineArgs().Contains("--local-verify")) { await OpenSessionWindowAsync(code); return; }
+        if (!_sessionWindow && !Environment.GetCommandLineArgs().Contains("--local-verify")) { await OpenSessionWindowAsync(code, promptForCredentials: true); return; }
         _connectingByCode = true;
         _identityConflict = null;
         SetViewerConnectButtons(false);

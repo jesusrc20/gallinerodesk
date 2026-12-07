@@ -28,23 +28,6 @@ public partial class MainWindow
         NavigationTabs.Template = (ControlTemplate)FindResource("DashboardContentTemplate");
 
         fields.Margin = new Thickness(0);
-        fields.ColumnDefinitions[1].Width = GridLength.Auto;
-        var passwordToggle = new Button
-        {
-            Content = "🔑", Style = headerStyle, Width = 34,
-            ToolTip = "Mostrar u ocultar la contraseña opcional",
-            Margin = new Thickness(3, 0, 3, 0)
-        };
-        System.Windows.Automation.AutomationProperties.SetName(passwordToggle, "Contraseña de conexión opcional");
-        Grid.SetColumn(passwordToggle, 1);
-        fields.Children.Add(passwordToggle);
-        passwords.Visibility = Visibility.Collapsed;
-        passwordToggle.Click += (_, _) =>
-        {
-            var show = passwords.Visibility != Visibility.Visible;
-            passwords.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (show) QuickConnectionPasswordBox.Focus();
-        };
         QuickConnectCodeTextBox.FontSize = 14;
         QuickConnectCodeTextBox.FontFamily = FontFamily;
         QuickConnectCodeTextBox.Padding = new Thickness(10, 5, 10, 5);
@@ -64,11 +47,12 @@ public partial class MainWindow
             string.IsNullOrEmpty(QuickConnectCodeTextBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         QuickConnectButton.Style = headerStyle;
         QuickConnectButton.MinWidth = 0;
-        QuickConnectButton.Width = 38;
-        QuickConnectButton.Content = "→";
+        QuickConnectButton.MinWidth = 88;
+        QuickConnectButton.Content = "Conectar";
         QuickConnectButton.ToolTip = "Conectar";
         System.Windows.Automation.AutomationProperties.SetName(QuickConnectButton, "Conectar");
-        QuickConnectButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 117, 222));
+        QuickConnectButton.Foreground = System.Windows.Media.Brushes.White;
+        QuickConnectButton.SetResourceReference(BackgroundProperty, "DashboardAccent");
 
         status.Text = "";
         status.Margin = new Thickness(0, 5, 0, 0);
@@ -78,14 +62,12 @@ public partial class MainWindow
 
         var connection = new StackPanel();
         connection.Children.Add(fields);
-        connection.Children.Add(passwords);
         connection.Children.Add(status);
         dashboard.ConnectionSlot.Content = connection;
 
-        dashboard.CopyCodeButton.Style = headerStyle;
-        dashboard.CopyCodeButton.SetResourceReference(ForegroundProperty, "DashboardAccent");
-        dashboard.CopyCodeButton.Content = ConnectionRequestWindow.FormatCode(PersistentDeviceIdentity.Code);
-        dashboard.CopyCodeButton.Click += (_, _) =>
+        SidebarCodeButton.SetResourceReference(ForegroundProperty, "DashboardAccent");
+        SidebarCodeButton.Content = ConnectionRequestWindow.FormatCode(PersistentDeviceIdentity.Code);
+        SidebarCodeButton.Click += (_, _) =>
         {
             try
             {
@@ -97,12 +79,6 @@ public partial class MainWindow
                 ToastWindow.Notify("Portapapeles ocupado", "Vuelve a intentarlo.", error: true);
             }
         };
-        dashboard.ActionsButton.Style = headerStyle;
-        dashboard.ActionsButton.Click += Actions_Click;
-        dashboard.NetworkStatusButton.Style = headerStyle;
-        dashboard.NetworkStatusButton.ToolTip = "Comprobando disponibilidad de red";
-        System.Windows.Automation.AutomationProperties.SetName(dashboard.NetworkStatusButton, "Estado de red");
-        dashboard.NetworkStatusButton.Click += NetworkStatus_Click;
         foreach (var cards in new[] { _homeNetworkCards, _homeConnectionCards, _homeFavoriteCards })
             if (cards.Parent is Panel parent) parent.Children.Remove(cards);
         var devices = new StackPanel();
@@ -113,6 +89,7 @@ public partial class MainWindow
         dashboard.FilterChanged += RefreshSavedCards;
         HomeTab.Content = dashboard;
         InitializeTheme();
+        InitializeDashboardShell();
         RefreshSavedCards();
     }
 
@@ -146,12 +123,13 @@ public partial class MainWindow
         var dark = _settings.Appearance == "Dark" ||
             (_settings.Appearance == "System" && Equals(Microsoft.Win32.Registry.GetValue(
                 @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1), 0));
-        SetBrush("DashboardBackground", dark ? "#000000" : "#FFFFFF");
-        SetBrush("DashboardSurface", dark ? "#15121A" : "#F8F6FB");
-        SetBrush("DashboardInk", dark ? "#F6F2FB" : "#21172C");
-        SetBrush("DashboardMuted", dark ? "#C4BACF" : "#5A5067");
-        SetBrush("DashboardBorder", dark ? "#3A3044" : "#DDD5E6");
-        SetBrush("DashboardAccent", dark ? "#C793FA" : "#6E28AD");
+        SetBrush("DashboardBackground", dark ? "#1C1C1E" : "#FFFFFF");
+        SetBrush("DashboardSurface", dark ? "#323236" : "#F4F4F5");
+        SetBrush("DashboardInk", dark ? "#FAFAFA" : "#323236");
+        SetBrush("DashboardMuted", dark ? "#A1A1AA" : "#626268");
+        SetBrush("DashboardBorder", dark ? "#52525B" : "#D4D4D8");
+        SetBrush("DashboardAccent", "#FB4137");
+        SetBrush("DashboardSidebar", dark ? "#202023" : "#FAFAFA");
     }
 
     private void SetBrush(string key, string color)

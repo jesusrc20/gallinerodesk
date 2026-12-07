@@ -85,6 +85,12 @@ public partial class MainWindow
             RequireDemo(ReferenceEquals(SessionTabs.Items[SessionTabs.Items.Count - 1], OverviewTab) &&
                 _sessionTabs[firstTabSession].Tag is null && _sessionTabs[secondTabSession].Tag is null,
                 "Nueva conexión no quedó después de las sesiones autorizadas.");
+            RequireDemo(SidebarSessions.Children.Count == 2, "El panel no muestra las dos sesiones autorizadas.");
+            SessionListToggle.IsChecked = false;
+            UpdateSidebarNavigation();
+            RequireDemo(SidebarSessions.Visibility == Visibility.Collapsed && secondTabSession._viewer.IsConnected, "Plegar el panel afectó la conexión.");
+            SessionListToggle.IsChecked = true;
+            UpdateSidebarNavigation();
             RequireDemo(Window.GetWindow(secondTabSession.RemoteSurface) == this, "La sesión está en una ventana superpuesta en lugar de la pestaña principal.");
             UpdateLayout(); SaveDemoView(Path.Combine(directory, "GallineroDesk-SessionTabs.png"));
             secondTabSession.ToggleFullscreen(); await Task.Delay(100); RequireDemo(secondTabSession._isFullscreen && ShellRoot.RowDefinitions[0].Height.Value == 0, "La pantalla completa de la pestaña no actúa sobre la ventana principal.");

@@ -17,7 +17,7 @@ public partial class MainWindow
         {
             NavigationTabs.SelectedItem = HomeTab;
             UpdateLayout();
-            RequireDemo(QuickConnectButton.IsVisible && QuickConnectCodeTextBox.IsVisible && _homeDashboard?.CopyCodeButton.IsVisible == true, "No se mostró la pantalla por código.");
+            RequireDemo(QuickConnectButton.IsVisible && QuickConnectCodeTextBox.IsVisible && SidebarCodeButton.IsVisible, "No se mostró la pantalla por código.");
             var pagePeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(NavigationTabs);
             RequireDemo(pagePeer?.GetChildren()?.Count > 0, "Inicio no expone sus controles a las herramientas de accesibilidad.");
             RequireDemo(!StartInternetHostButton.IsVisible && RelayAccountTab.Visibility == Visibility.Collapsed, "La interfaz sigue ofreciendo Internet.");

@@ -57,9 +57,9 @@ public partial class MainWindow : Window
         _viewer.FileOffered = PromptForIncomingFileAsync;
         PerformanceModeComboBox.ItemsSource = new[]
         {
-            new PerformanceModeOption("Ahorro de datos · menos nitidez", PerformanceMode.Efficiency),
-            new PerformanceModeOption("Equilibrado · nitidez y fluidez", PerformanceMode.Balanced),
-            new PerformanceModeOption("Respuesta rápida · menor latencia", PerformanceMode.Responsive)
+            new PerformanceModeOption("Ahorro de datos · imagen más ligera", PerformanceMode.Efficiency),
+            new PerformanceModeOption("Equilibrado · buena imagen y fluidez", PerformanceMode.Balanced),
+            new PerformanceModeOption("Respuesta rápida · menos retraso", PerformanceMode.Responsive)
         };
         PerformanceModeComboBox.SelectedIndex = 2;
         DemoNetworkComboBox.ItemsSource = new[]
@@ -400,6 +400,11 @@ public partial class MainWindow : Window
 
     private async void DisconnectButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_workspaceOwner is { } owner)
+        {
+            await owner.CloseSessionTabAsync(this);
+            return;
+        }
         await ReleasePressedKeysAsync();
         await _viewer.DisconnectAsync();
     }
@@ -728,8 +733,14 @@ public partial class MainWindow : Window
         _updatingDisplayList = true;
         try
         {
-            DisplayComboBox.ItemsSource = list.Displays;
-            DisplayComboBox.SelectedItem = list.Displays.FirstOrDefault(display => display.Id == list.SelectedId) ?? list.Displays.FirstOrDefault();
+            var monitorNumber = 0;
+            var displays = list.Displays.Select(display => display with
+            {
+                Name = display.AllDisplays ? "Todas las pantallas"
+                    : $"Pantalla {++monitorNumber}" + (display.Primary ? " (principal)" : "")
+            }).ToArray();
+            DisplayComboBox.ItemsSource = displays;
+            DisplayComboBox.SelectedItem = displays.FirstOrDefault(display => display.Id == list.SelectedId) ?? displays.FirstOrDefault();
             DisplayComboBox.IsEnabled = list.Displays.Count > 1;
         }
         finally
@@ -843,7 +854,7 @@ public partial class MainWindow : Window
         _isFullscreen = true;
         frameWindow.ShellRoot.RowDefinitions[0].Height = new GridLength(0);
         frameWindow.HeaderBrand.Visibility = frameWindow.HeaderControls.Visibility = Visibility.Collapsed;
-        if (frameWindow.SessionTabs.Template.FindName("WorkspaceTabStrip", frameWindow.SessionTabs) is FrameworkElement tabsHeader) tabsHeader.Visibility = Visibility.Collapsed;
+        frameWindow.SetDashboardSidebarVisibility(false);
         System.Windows.Shell.WindowChrome.GetWindowChrome(frameWindow).CaptionHeight = 0;
         FullscreenRemoteImage.Source = RemoteImage.Source;
         FullscreenOverlay.Visibility = Visibility.Visible;
@@ -874,7 +885,7 @@ public partial class MainWindow : Window
         _isFullscreen = false;
         frameWindow.ShellRoot.RowDefinitions[0].Height = new GridLength(44);
         frameWindow.HeaderBrand.Visibility = frameWindow.HeaderControls.Visibility = Visibility.Visible;
-        if (frameWindow.SessionTabs.Template.FindName("WorkspaceTabStrip", frameWindow.SessionTabs) is FrameworkElement tabsHeader) tabsHeader.Visibility = Visibility.Visible;
+        frameWindow.SetDashboardSidebarVisibility(frameWindow._homeDashboard is not null && frameWindow._dashboardSidebarOpen);
         System.Windows.Shell.WindowChrome.GetWindowChrome(frameWindow).CaptionHeight = 44;
         if (_viewer.IsConnected)
         {

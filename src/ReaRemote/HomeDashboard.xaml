@@ -9,16 +9,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Underline" BorderThickness="0,0,0,2" BorderBrush="Transparent" Padding="14,10">
+                        <Border x:Name="Underline" BorderThickness="1" BorderBrush="Transparent" Padding="10,6" CornerRadius="8" Margin="0,0,4,0">
                             <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Underline" Property="BorderBrush" Value="#0075DE"/>
-                                <Setter Property="Foreground" Value="{DynamicResource DashboardAccent}"/>
+                                <Setter TargetName="Underline" Property="Background" Value="{DynamicResource DashboardAccent}"/>
+                                <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Underline" Property="Background" Value="{DynamicResource DashboardSurface}"/>
+                                <Setter TargetName="Underline" Property="BorderBrush" Value="{DynamicResource DashboardAccent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -27,19 +27,8 @@
         </Style>
     </UserControl.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" BorderBrush="#6E28AD" BorderThickness="0,0,0,3" Padding="10,5" Background="{DynamicResource DashboardSurface}">
-            <DockPanel>
-                <Button x:Name="NetworkStatusButton" DockPanel.Dock="Left" Content="●" Width="27" Margin="0,0,4,0"/>
-                <Button x:Name="ActionsButton" DockPanel.Dock="Right" Content="☰" Width="32" Margin="4,0,0,0" ToolTip="Acciones" AutomationProperties.Name="Acciones"/>
-                <ContentControl x:Name="ConnectionSlot" HorizontalContentAlignment="Stretch"/>
-            </DockPanel>
-        </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,22,24,28">
-                <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,22" VerticalAlignment="Center">
-                    <TextBlock Text="Este puesto de trabajo" Foreground="{DynamicResource DashboardInk}" FontSize="19" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <Button x:Name="CopyCodeButton" FontSize="42" FontWeight="Bold" VerticalAlignment="Center" ToolTip="Copiar mi código" AutomationProperties.Name="Copiar el código de este equipo"/>
-                </WrapPanel>
                 <Border BorderBrush="{DynamicResource DashboardBorder}" BorderThickness="0,0,0,1">
                     <WrapPanel>
                         <RadioButton x:Name="AllFilter" Content="Resumen" GroupName="HomeFilter" IsChecked="True"/>
@@ -48,6 +37,8 @@
                         <RadioButton x:Name="NetworkFilter" Content="Descubiertos" GroupName="HomeFilter"/>
                     </WrapPanel>
                 </Border>
+                <TextBlock Text="Nueva conexión" Foreground="{DynamicResource DashboardInk}" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,10"/>
+                <ContentControl x:Name="ConnectionSlot" HorizontalContentAlignment="Stretch"/>
                 <ContentControl x:Name="DevicesSlot" Margin="0,22,0,0"/>
             </StackPanel>
         </ScrollViewer>
