@@ -50,6 +50,7 @@ internal sealed class GallineroDeskSettings
     public bool AutoStartLocalHost { get; set; }
     public bool AvailableOnOpen { get; set; } = true;
     public string UpdateManifestUrl { get; set; } = string.Empty;
+    public string Appearance { get; set; } = "Light";
     public bool AutomaticUpdates { get; set; } = true;
     public string DisplayName { get; set; } = Environment.MachineName;
     public bool AutomaticFileReception { get; set; } = true;

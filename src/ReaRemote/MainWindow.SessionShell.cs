@@ -25,7 +25,7 @@ public partial class MainWindow
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += networkChanged;
         Closed += (_, _) => System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= networkChanged;
         Closed += (_, _) => { foreach (var window in _actionWindows.Values.ToArray()) window.Close(); };
-        if (HomeTab.Content is ScrollViewer { Content: StackPanel home }) InitializeHomeDashboard(home);
+        if (HomeTab.Content is ScrollViewer { Content: StackPanel }) InitializeHomeDashboard();
     }
     private void AttachSessionTab(MainWindow child, string code, string? name)
     {
@@ -47,11 +47,11 @@ public partial class MainWindow
         DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
         var label = new TextBlock { Text = string.IsNullOrWhiteSpace(name) ? ConnectionRequestWindow.FormatCode(code) : name, MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = code };
         header.Children.Add(label);
-        var tab = new TabItem { Header = header, Content = wrapper, ToolTip = code };
-        _sessionTabs[child] = tab; SessionTabs.Items.Add(tab); SessionTabs.SelectedItem = tab;
+        var tab = new TabItem { Header = header, Content = wrapper, ToolTip = code, Tag = "Pending" };
+        _sessionTabs[child] = tab; SessionTabs.Items.Insert(SessionTabs.Items.IndexOf(OverviewTab), tab); SessionTabs.SelectedItem = tab;
         CompactSessionToolbar(child);
         close.Click += async (_, _) => await CloseSessionTabAsync(child);
-        child._viewer.ConnectionStateChanged += (connected, _) => Dispatcher.BeginInvoke(() => { label.Opacity = connected ? 1 : .55; if (connected && child._viewer.HostName is { } hostName) label.Text = hostName; if (viewerArea is not null) viewerArea.Visibility = connected ? Visibility.Visible : Visibility.Collapsed; child.ConnectionSetupPanel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible; });
+        child._viewer.ConnectionStateChanged += (connected, _) => Dispatcher.BeginInvoke(() => { label.Opacity = connected ? 1 : .55; if (connected) { tab.Tag = null; if (child._viewer.HostName is { } hostName) label.Text = hostName; } if (viewerArea is not null) viewerArea.Visibility = connected ? Visibility.Visible : Visibility.Collapsed; child.ConnectionSetupPanel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible; });
     }
     private void ConfigureInlineConnection(MainWindow child, string code, string? name)
     {
@@ -72,6 +72,9 @@ public partial class MainWindow
         child.QuickConnectionStatusTextBlock.Visibility = Visibility.Visible; child.QuickConnectionStatusTextBlock.MaxWidth = 500; child.QuickConnectionStatusTextBlock.TextWrapping = TextWrapping.Wrap; form.Children.Add(child.QuickConnectionStatusTextBlock);
         var invitation = new Expander { Header = "Usar una invitación temporal", Margin = new Thickness(0, 12, 0, 0), Content = child.ViewerInvitationTextBox }; form.Children.Add(invitation);
         var diagnose = new Button { Content = "Revisar disponibilidad de red", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("SubtleButton"), Margin = new Thickness(0, 14, 0, 0) }; diagnose.Click += (_, _) => ShowNetworkDiagnostics(); form.Children.Add(diagnose);
+        var cancel = new Button { Content = "Cancelar conexión", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("SubtleButton"), Margin = new Thickness(0, 8, 0, 0) };
+        cancel.Click += async (_, _) => await CloseSessionTabAsync(child);
+        form.Children.Add(cancel);
         child.ConnectionSetupPanel.Children.Add(new Border { Padding = new Thickness(26), Background = System.Windows.Media.Brushes.White, BorderBrush = (Brush)FindResource("CardBorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Child = form });
     }
     private void CompactSessionToolbar(MainWindow child)
@@ -92,6 +95,9 @@ public partial class MainWindow
         {
             var menu = new ContextMenu { PlacementTarget = more };
             foreach (var button in extra) { var item = new MenuItem { Header = button.Content, IsEnabled = button.IsEnabled }; item.Click += (_, _) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); menu.Items.Add(item); }
+            var chat = new MenuItem { Header = "Chat" };
+            chat.Click += (_, _) => child.ToggleFloatingChat();
+            menu.Items.Add(chat);
             var clipboard = new MenuItem { Header = "Sincronizar texto del portapapeles", IsCheckable = true, IsChecked = child.SyncClipboardCheckBox.IsChecked == true, IsEnabled = child._viewer.GrantedPermissions.Clipboard };
             clipboard.Click += (_, _) => child.SyncClipboardCheckBox.IsChecked = clipboard.IsChecked; menu.Items.Add(clipboard); menu.IsOpen = true;
         };
@@ -121,9 +127,13 @@ public partial class MainWindow
     }
     private void Actions_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu { PlacementTarget = ActionsButton };
+        var menu = new ContextMenu { PlacementTarget = sender as FrameworkElement };
         void Add(string title, Action action) { var item = new MenuItem { Header = title }; item.Click += (_, _) => action(); menu.Items.Add(item); }
+        Add("Libreta de equipos", () => AddressBook_Click(this, new RoutedEventArgs()));
+        Add("Permisos de este equipo", () => Permissions_Click(this, new RoutedEventArgs()));
+        Add("Chat", () => ToggleFloatingChat_Click(this, new RoutedEventArgs()));
         Add("Estado y diagnóstico de red", ShowNetworkDiagnostics);
+        Add("Buscar equipos en la red", async () => await RefreshDevicePresenceAsync());
         Add("Contraseña de conexión", () => OpenActionPanel("Contraseña de conexión", SectionOf(UnattendedPasswordBox)));
         Add("Preferencias", () => OpenActionPanel("Preferencias", SectionOf(DisplayNameTextBox)));
         Add("Detalles de este equipo", () => { if (HostFingerprintTextBox.Parent.GetVisualAncestor<Grid>() is FrameworkElement details) OpenActionPanel("Detalles de este equipo", details); });

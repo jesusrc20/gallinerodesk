@@ -842,6 +842,7 @@ public partial class MainWindow : Window
         _previousTopmost = frameWindow.Topmost;
         _isFullscreen = true;
         frameWindow.ShellRoot.RowDefinitions[0].Height = new GridLength(0);
+        frameWindow.HeaderBrand.Visibility = frameWindow.HeaderControls.Visibility = Visibility.Collapsed;
         if (frameWindow.SessionTabs.Template.FindName("WorkspaceTabStrip", frameWindow.SessionTabs) is FrameworkElement tabsHeader) tabsHeader.Visibility = Visibility.Collapsed;
         System.Windows.Shell.WindowChrome.GetWindowChrome(frameWindow).CaptionHeight = 0;
         FullscreenRemoteImage.Source = RemoteImage.Source;
@@ -872,6 +873,7 @@ public partial class MainWindow : Window
         frameWindow.WindowState = _previousWindowState;
         _isFullscreen = false;
         frameWindow.ShellRoot.RowDefinitions[0].Height = new GridLength(44);
+        frameWindow.HeaderBrand.Visibility = frameWindow.HeaderControls.Visibility = Visibility.Visible;
         if (frameWindow.SessionTabs.Template.FindName("WorkspaceTabStrip", frameWindow.SessionTabs) is FrameworkElement tabsHeader) tabsHeader.Visibility = Visibility.Visible;
         System.Windows.Shell.WindowChrome.GetWindowChrome(frameWindow).CaptionHeight = 44;
         if (_viewer.IsConnected)

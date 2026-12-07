@@ -36,7 +36,13 @@ public partial class MainWindow
         if (ready && _firewall is { Profiles: var profiles } && (profiles & 4) != 0 && !verified) _readinessDetail.Text = "Hay un adaptador con perfil público. Comprueba qué red comparten las PCs; las reglas privadas no cubren conexiones por una red pública.";
         if (ready && _host is { BridgeConnections: > 0 } bridging) _readinessDetail.Text = $"Esta PC mantiene {bridging.BridgeConnections} enlace(s) entre equipos de tu red. Mantén GallineroDesk activo para conservar esas conexiones.";
         _readinessDot.Fill = !ready ? System.Windows.Media.Brushes.IndianRed : verified ? (Brush)FindResource("SuccessBrush") : System.Windows.Media.Brushes.DarkOrange;
-        NetworkStatusButton.Content = verified ? "● Activo" : ready ? "● Revisar red" : "● Sin acceso"; NetworkStatusButton.Foreground = _readinessDot.Fill;
+        if (_homeDashboard is { } dashboard)
+        {
+            var status = verified ? "Activo" : ready ? "Revisar red" : "Sin acceso";
+            dashboard.NetworkStatusButton.ToolTip = status + " · Estado y diagnóstico de recepción";
+            System.Windows.Automation.AutomationProperties.SetName(dashboard.NetworkStatusButton, status);
+            dashboard.NetworkStatusButton.Foreground = _readinessDot.Fill;
+        }
         if (StatusTextBlock.Parent is DockPanel footer && footer.Children.OfType<System.Windows.Shapes.Ellipse>().FirstOrDefault() is { } dot) dot.Fill = _readinessDot.Fill;
     }
     private void ObserveNetworkProbe(string endpoint)

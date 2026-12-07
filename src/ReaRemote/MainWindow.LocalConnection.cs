@@ -175,6 +175,7 @@ public partial class MainWindow
     private void ShowConnectionStatus(string message)
     {
         QuickConnectionStatusTextBlock.Text = message;
+        if (_homeDashboard is not null) QuickConnectionStatusTextBlock.Visibility = string.IsNullOrWhiteSpace(message) ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
         StatusTextBlock.Text = message;
     }
 }

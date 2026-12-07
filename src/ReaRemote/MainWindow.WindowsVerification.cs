@@ -82,6 +82,9 @@ public partial class MainWindow
             await SyncSessionVisibilityAsync();
             for (var i = 0; i < 120 && secondTabSession.RemoteImage.Source is null; i++) await Task.Delay(50);
             RequireDemo(SessionTabs.Items.Count == 3 && !firstTabSession.IsVisible && !secondTabSession.IsVisible && firstTabSession._viewer.IsConnected && secondTabSession._viewer.IsConnected && secondTabSession.RemoteImage.Source is not null, "Las pestañas no mantienen sesiones independientes dentro de la ventana.");
+            RequireDemo(ReferenceEquals(SessionTabs.Items[SessionTabs.Items.Count - 1], OverviewTab) &&
+                _sessionTabs[firstTabSession].Tag is null && _sessionTabs[secondTabSession].Tag is null,
+                "Nueva conexión no quedó después de las sesiones autorizadas.");
             RequireDemo(Window.GetWindow(secondTabSession.RemoteSurface) == this, "La sesión está en una ventana superpuesta en lugar de la pestaña principal.");
             UpdateLayout(); SaveDemoView(Path.Combine(directory, "GallineroDesk-SessionTabs.png"));
             secondTabSession.ToggleFullscreen(); await Task.Delay(100); RequireDemo(secondTabSession._isFullscreen && ShellRoot.RowDefinitions[0].Height.Value == 0, "La pantalla completa de la pestaña no actúa sobre la ventana principal.");

@@ -39,6 +39,42 @@
             </Setter>
         </Style>
 
+        <SolidColorBrush x:Key="DashboardBackground" Color="White"/>
+        <SolidColorBrush x:Key="DashboardSurface" Color="#F8F6FB"/>
+        <SolidColorBrush x:Key="DashboardInk" Color="#21172C"/>
+        <SolidColorBrush x:Key="DashboardMuted" Color="#5A5067"/>
+        <SolidColorBrush x:Key="DashboardBorder" Color="#DDD5E6"/>
+        <SolidColorBrush x:Key="DashboardAccent" Color="#6E28AD"/>
+        <Style x:Key="HeaderButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource DashboardInk}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource DashboardBorder}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#0075DE"/><Setter TargetName="Surface" Property="BorderThickness" Value="2"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ControlTemplate x:Key="DashboardContentTemplate" TargetType="TabControl">
+            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+        </ControlTemplate>
         <Style x:Key="SidebarTabs" TargetType="TabControl">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -68,31 +104,33 @@
 
     <Grid x:Name="ShellRoot">
       <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
-        <DockPanel LastChildFill="True">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-            <Button x:Name="NetworkStatusButton" Content="Revisando red…" Click="NetworkStatus_Click" ToolTip="Estado y diagnóstico de recepción" Style="{StaticResource SubtleButton}" Margin="0,4,8,4" />
-            <Button x:Name="AddressBookButton" Content="Libreta" Click="AddressBook_Click" Style="{StaticResource SubtleButton}" Margin="0,4,4,4" />
-            <Button x:Name="PermissionsButton" Content="Permisos" Click="Permissions_Click" Style="{StaticResource SubtleButton}" Margin="0,4,4,4" />
-            <Button Content="Chat" Click="ToggleFloatingChat_Click" ToolTip="Mostrar u ocultar el chat flotante" Style="{StaticResource SubtleButton}" Margin="0,4,12,4" />
-            <Button x:Name="ActionsButton" Content="Acciones ▾" Click="Actions_Click" Style="{StaticResource SubtleButton}" Margin="0,4,12,4" />
-            <Button x:Name="MinimizeWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="MinimizeWindow_Click" ToolTip="Minimizar" AutomationProperties.Name="Minimizar ventana"><Canvas Width="12" Height="12"><Path Data="M0,6 L12,6" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
-            <Button x:Name="MaximizeWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="MaximizeWindow_Click" ToolTip="Maximizar o restaurar" AutomationProperties.Name="Maximizar o restaurar ventana"><Canvas Width="12" Height="12"><Path x:Name="MaximizeWindowIcon" Data="M1,1 L11,1 L11,11 L1,11 Z" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
-            <Button x:Name="CloseWindowButton" Width="46" MinWidth="0" Padding="0" Style="{StaticResource SubtleButton}" Click="CloseWindow_Click" ToolTip="Cerrar ventana; el acceso sigue disponible en la bandeja" AutomationProperties.Name="Cerrar ventana"><Canvas Width="12" Height="12"><Path Data="M1,1 L11,11 M1,11 L11,1" Stroke="{StaticResource TextBrush}" StrokeThickness="1.2"/></Canvas></Button>
-          </StackPanel>
-          <TextBlock x:Name="WindowIdentityTextBlock" Text="GallineroDesk" VerticalAlignment="Center" Margin="18,0" FontWeight="SemiBold" IsHitTestVisible="False" />
-        </DockPanel>
-      </Border>
-    <TabControl x:Name="SessionTabs" Grid.Row="1" BorderThickness="0" Background="{StaticResource WindowBrush}" SelectionChanged="SessionTabs_SelectionChanged">
+      <StackPanel x:Name="HeaderBrand" Panel.ZIndex="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False">
+        <Border Background="#6E28AD" CornerRadius="5" Padding="4,3" Margin="0,0,8,0"><TextBlock Text="GD" Foreground="White" FontSize="10" FontWeight="Bold"/></Border>
+        <TextBlock Text="GallineroDesk" Foreground="{DynamicResource DashboardInk}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+        <TextBlock x:Name="WindowIdentityTextBlock" Visibility="Collapsed"/>
+      </StackPanel>
+      <StackPanel x:Name="HeaderControls" Panel.ZIndex="1" Orientation="Horizontal" HorizontalAlignment="Right" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+        <ComboBox x:Name="ThemeSelector" Width="106" Margin="4,5,6,5" AutomationProperties.Name="Tema de GallineroDesk" SelectionChanged="ThemeSelector_SelectionChanged">
+          <ComboBoxItem Content="Claro" Tag="Light"/>
+          <ComboBoxItem Content="Oscuro" Tag="Dark"/>
+          <ComboBoxItem Content="Sistema" Tag="System"/>
+        </ComboBox>
+            <Button x:Name="MinimizeWindowButton" Width="36" MinWidth="0" Padding="0" Style="{StaticResource HeaderButton}" Click="MinimizeWindow_Click" ToolTip="Minimizar" AutomationProperties.Name="Minimizar ventana"><Canvas Width="12" Height="12"><Path Data="M0,6 L12,6" Stroke="{DynamicResource DashboardInk}" StrokeThickness="1.2"/></Canvas></Button>
+            <Button x:Name="MaximizeWindowButton" Width="36" MinWidth="0" Padding="0" Style="{StaticResource HeaderButton}" Click="MaximizeWindow_Click" ToolTip="Maximizar o restaurar" AutomationProperties.Name="Maximizar o restaurar ventana"><Canvas Width="12" Height="12"><Path x:Name="MaximizeWindowIcon" Data="M1,1 L11,1 L11,11 L1,11 Z" Stroke="{DynamicResource DashboardInk}" StrokeThickness="1.2"/></Canvas></Button>
+            <Button x:Name="CloseWindowButton" Width="36" MinWidth="0" Padding="0" Style="{StaticResource HeaderButton}" Click="CloseWindow_Click" ToolTip="Cerrar ventana; el acceso sigue disponible en la bandeja" AutomationProperties.Name="Cerrar ventana"><Canvas Width="12" Height="12"><Path Data="M1,1 L11,11 M1,11 L11,1" Stroke="{DynamicResource DashboardInk}" StrokeThickness="1.2"/></Canvas></Button>
+      </StackPanel>
+    <TabControl x:Name="SessionTabs" Grid.RowSpan="2" BorderThickness="0" Background="{StaticResource WindowBrush}" SelectionChanged="SessionTabs_SelectionChanged">
       <TabControl.Resources>
         <Style TargetType="TabItem">
-          <Setter Property="MinWidth" Value="155"/><Setter Property="MaxWidth" Value="235"/><Setter Property="Padding" Value="16,10"/><Setter Property="FontSize" Value="13"/>
-          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="SessionTabBorder" Background="#F0F1F3" BorderBrush="#DFE2E6" BorderThickness="0,0,1,1" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="SessionTabBorder" Property="Background" Value="White"/><Setter TargetName="SessionTabBorder" Property="BorderThickness" Value="0,2,1,0"/><Setter TargetName="SessionTabBorder" Property="BorderBrush" Value="#2383E2"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#2383E2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+          <Setter Property="MinWidth" Value="125"/><Setter Property="MaxWidth" Value="235"/><Setter Property="Padding" Value="12,5"/><Setter Property="Foreground" Value="{DynamicResource DashboardInk}"/><Setter Property="FontSize" Value="13"/>
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="SessionTabBorder" Background="{DynamicResource DashboardSurface}" BorderBrush="{DynamicResource DashboardBorder}" BorderThickness="0,0,1,1" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" VerticalAlignment="Center">
+            <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"/></Style></ContentPresenter.Resources>
+          </ContentPresenter></Border><ControlTemplate.Triggers><Trigger Property="Tag" Value="Pending"><Setter TargetName="SessionTabBorder" Property="Visibility" Value="Collapsed"/><Setter Property="MinWidth" Value="0"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="SessionTabBorder" Property="Background" Value="{DynamicResource DashboardBackground}"/><Setter TargetName="SessionTabBorder" Property="BorderThickness" Value="0,2,1,0"/><Setter TargetName="SessionTabBorder" Property="BorderBrush" Value="#0075DE"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#0075DE"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
         </Style>
       </TabControl.Resources>
-      <TabControl.Template><ControlTemplate TargetType="TabControl"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Border x:Name="WorkspaceTabStrip" Background="#F0F1F3" BorderBrush="#DFE2E6" BorderThickness="0,0,0,1"><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer></Border><ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid></ControlTemplate></TabControl.Template>
+      <TabControl.Template><ControlTemplate TargetType="TabControl"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Border x:Name="WorkspaceTabStrip" Height="44" Background="{DynamicResource DashboardSurface}" BorderBrush="{DynamicResource DashboardBorder}" BorderThickness="0,0,0,1"><ScrollViewer Margin="143,4,229,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" shell:WindowChrome.IsHitTestVisibleInChrome="True"><ItemsPresenter/></ScrollViewer></Border><ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Grid></ControlTemplate></TabControl.Template>
       <TabControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" IsItemsHost="True"/></ItemsPanelTemplate></TabControl.ItemsPanel>
-      <TabItem x:Name="OverviewTab" Header="⌂   Inicio">
+      <TabItem x:Name="OverviewTab" Header="Nueva conexión">
     <Grid x:Name="MainRoot">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="0" />
@@ -749,7 +787,7 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Column="2" Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="34,0,34,14" VerticalAlignment="Bottom">
+        <Border x:Name="MainStatusBorder" Grid.Column="2" Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="34,0,34,14" VerticalAlignment="Bottom">
             <DockPanel>
                 <Ellipse Width="7" Height="7" Fill="{StaticResource SuccessBrush}" Margin="0,0,9,0" />
                 <TextBlock x:Name="StatusTextBlock" Text="Listo" Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
