@@ -299,14 +299,14 @@
                                     <TextBlock x:Name="PerformanceStatusTextBlock" Grid.ColumnSpan="2" Text="Perfil equilibrado · esperando conexión" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
                                     <WrapPanel Grid.Row="1" Grid.ColumnSpan="2">
                                         <TextBlock Text="Rendimiento" VerticalAlignment="Center" Margin="0,0,7,0" />
-                                        <ComboBox x:Name="PerformanceModeComboBox" Width="190" DisplayMemberPath="Name" SelectionChanged="PerformanceModeComboBox_SelectionChanged" ToolTip="Ajusta fluidez, calidad y consumo de red" />
+                                        <ComboBox x:Name="PerformanceModeComboBox" MinWidth="242" DisplayMemberPath="Name" SelectionChanged="PerformanceModeComboBox_SelectionChanged" ToolTip="Ajusta fluidez, calidad y consumo de red" />
                                         <ComboBox x:Name="DisplayComboBox" Width="190" Margin="10,0,0,0" DisplayMemberPath="Name" SelectionChanged="DisplayComboBox_SelectionChanged" IsEnabled="False" ToolTip="Elige el monitor remoto" />
                                         <CheckBox x:Name="MuteAudioCheckBox" Content="Silenciar audio" VerticalAlignment="Center" Margin="12,0,4,0" Checked="MuteAudioCheckBox_Changed" Unchecked="MuteAudioCheckBox_Changed" />
                                     </WrapPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
-                        <Border x:Name="RemoteSurface" Grid.Row="2" Background="#202020" BorderBrush="#D8D8D5" BorderThickness="1" CornerRadius="8" AllowDrop="True" DragOver="Transfer_DragOver" Drop="ViewerTransfer_Drop"
+                        <Border x:Name="RemoteSurface" Grid.Row="2" Background="#202020" BorderBrush="#D8D8D5" BorderThickness="1" CornerRadius="8" AllowDrop="True" DragOver="Transfer_DragOver" Drop="ViewerTransfer_Drop" DragLeave="RemoteTransfer_DragLeave"
                                 Focusable="True" ClipToBounds="True" MouseMove="RemoteSurface_MouseMove" MouseDown="RemoteSurface_MouseDown" MouseUp="RemoteSurface_MouseUp"
                                 MouseWheel="RemoteSurface_MouseWheel" PreviewKeyDown="RemoteSurface_PreviewKeyDown" PreviewKeyUp="RemoteSurface_PreviewKeyUp"
                                 LostKeyboardFocus="RemoteSurface_LostKeyboardFocus">
@@ -758,6 +758,7 @@
 
         <Grid x:Name="FullscreenOverlay" Grid.ColumnSpan="3" Background="#111111" Visibility="Collapsed" Panel.ZIndex="1000">
             <Border x:Name="FullscreenRemoteSurface" Background="#111111" Focusable="True" ClipToBounds="True"
+                    AllowDrop="True" DragOver="Transfer_DragOver" Drop="ViewerTransfer_Drop" DragLeave="RemoteTransfer_DragLeave"
                     MouseMove="RemoteSurface_MouseMove" MouseDown="RemoteSurface_MouseDown" MouseUp="RemoteSurface_MouseUp"
                     MouseWheel="RemoteSurface_MouseWheel" PreviewKeyDown="RemoteSurface_PreviewKeyDown" PreviewKeyUp="RemoteSurface_PreviewKeyUp"
                     LostKeyboardFocus="RemoteSurface_LostKeyboardFocus">

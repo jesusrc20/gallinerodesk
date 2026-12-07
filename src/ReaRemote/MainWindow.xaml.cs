@@ -57,9 +57,9 @@ public partial class MainWindow : Window
         _viewer.FileOffered = PromptForIncomingFileAsync;
         PerformanceModeComboBox.ItemsSource = new[]
         {
-            new PerformanceModeOption("Ahorro de datos", PerformanceMode.Efficiency),
-            new PerformanceModeOption("Equilibrado", PerformanceMode.Balanced),
-            new PerformanceModeOption("Respuesta rápida", PerformanceMode.Responsive)
+            new PerformanceModeOption("Ahorro de datos · menos nitidez", PerformanceMode.Efficiency),
+            new PerformanceModeOption("Equilibrado · nitidez y fluidez", PerformanceMode.Balanced),
+            new PerformanceModeOption("Respuesta rápida · menor latencia", PerformanceMode.Responsive)
         };
         PerformanceModeComboBox.SelectedIndex = 2;
         DemoNetworkComboBox.ItemsSource = new[]
@@ -554,6 +554,13 @@ public partial class MainWindow : Window
 
     private void Transfer_DragOver(object sender, System.Windows.DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) &&
+            (ReferenceEquals(sender, RemoteSurface) || ReferenceEquals(sender, FullscreenRemoteSurface)))
+        {
+            ShowDesktopDrag(sender, e);
+            e.Handled = true;
+            return;
+        }
         e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
         e.Handled = true;
     }
@@ -568,6 +575,11 @@ public partial class MainWindow : Window
 
     private async void ViewerTransfer_Drop(object sender, System.Windows.DragEventArgs e)
     {
+        if (ReferenceEquals(sender, RemoteSurface) || ReferenceEquals(sender, FullscreenRemoteSurface))
+        {
+            await DropOnRemoteDesktopAsync(sender, e);
+            return;
+        }
         await SendDroppedItemsAsync(e, _viewer.SendFileAsync, _viewer.SendDirectoryAsync);
     }
 
@@ -1254,6 +1266,9 @@ public partial class MainWindow : Window
     }
 
     private static bool TryGetNormalizedPointer(System.Windows.Input.MouseEventArgs e, FrameworkElement surface, System.Windows.Controls.Image image, out double x, out double y)
+        => TryMapRemotePoint(e.GetPosition(surface), surface, image, ReferenceEquals(Mouse.Captured, surface), out x, out y);
+
+    private static bool TryMapRemotePoint(System.Windows.Point position, FrameworkElement surface, System.Windows.Controls.Image image, bool allowOutside, out double x, out double y)
     {
         x = 0;
         y = 0;
@@ -1269,8 +1284,7 @@ public partial class MainWindow : Window
         var displayHeight = source.Height * scale;
         var offsetX = imageOrigin.X + (image.ActualWidth - displayWidth) / 2d;
         var offsetY = imageOrigin.Y + (image.ActualHeight - displayHeight) / 2d;
-        var position = e.GetPosition(surface);
-        if (!ReferenceEquals(Mouse.Captured, surface) && (position.X < offsetX || position.X > offsetX + displayWidth || position.Y < offsetY || position.Y > offsetY + displayHeight))
+        if (!allowOutside && (position.X < offsetX || position.X > offsetX + displayWidth || position.Y < offsetY || position.Y > offsetY + displayHeight))
         {
             return false;
         }

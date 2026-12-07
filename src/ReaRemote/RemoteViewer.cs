@@ -267,9 +267,17 @@ internal sealed class RemoteViewer : IAsyncDisposable
     public Task SetVideoSettingsAsync(VideoSettings settings)
     { PreferredVideoSettings = settings.Validated(); return IsConnected ? SendJsonAsync(MessageType.VideoSettingsSelect, PreferredVideoSettings) : Task.CompletedTask; }
     public async Task<DirectoryResponse> ListDirectoryAsync(string? path, CancellationToken cancellationToken = default)
+        => await QueryDirectoryAsync(new DirectoryRequest(Guid.NewGuid(), path), cancellationToken).ConfigureAwait(false);
+    public async Task<string?> ResolveDropFolderAsync(ExplorerDropPoint point, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        var result = await QueryDirectoryAsync(new DirectoryRequest(Guid.NewGuid(), null, point), timeout.Token).ConfigureAwait(false);
+        return result.Error is null && !string.IsNullOrWhiteSpace(result.Path) ? result.Path : null;
+    }
+    private async Task<DirectoryResponse> QueryDirectoryAsync(DirectoryRequest request, CancellationToken cancellationToken)
     {
         if (!GrantedPermissions.Files) throw new InvalidOperationException("La sesión no tiene permiso de archivos.");
-        var request = new DirectoryRequest(Guid.NewGuid(), path);
         var completion = new TaskCompletionSource<DirectoryResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingDirectories[request.RequestId] = completion;
         try

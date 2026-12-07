@@ -30,7 +30,11 @@ internal static class RemoteFiles
         try
         {
             var directory = string.IsNullOrWhiteSpace(offer.DestinationDirectory) ? defaultDirectory : Path.GetFullPath(offer.DestinationDirectory);
-            Directory.CreateDirectory(directory);
+            if (string.IsNullOrWhiteSpace(offer.DestinationDirectory)) Directory.CreateDirectory(directory);
+            else if (!Directory.Exists(directory)) return new(false, null, "La carpeta de destino ya no está disponible.");
+            var root = Path.GetPathRoot(directory);
+            if (root is { Length: 3 } && new DriveInfo(root).AvailableFreeSpace < offer.Length)
+                return new(false, null, "No hay espacio suficiente para recibir el archivo.");
             var name = Path.GetFileName(offer.IsDirectoryArchive ? offer.DirectoryName : offer.FileName);
             if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name is "." or "..")
                 return new(false, null, "El nombre del archivo no es válido.");

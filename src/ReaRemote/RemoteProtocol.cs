@@ -162,7 +162,8 @@ internal sealed record ChatMessage(string Sender, string Text, DateTimeOffset Se
 internal sealed record Participant(string Id, string Name, string Color, bool CanControl, SessionPermissions? Permissions = null, string? Code = null);
 internal sealed record ParticipantsMessage(IReadOnlyList<Participant> Participants);
 internal sealed record CursorPresenceMessage(string Id, string Name, string Color, double X, double Y, string DisplayId = "all");
-internal sealed record DirectoryRequest(Guid RequestId, string? Path);
+internal sealed record ExplorerDropPoint(string DisplayId, double X, double Y);
+internal sealed record DirectoryRequest(Guid RequestId, string? Path, ExplorerDropPoint? DropPoint = null);
 internal sealed record RemoteFileEntry(string Name, string Path, bool IsDirectory, long Length, DateTimeOffset ModifiedAt)
 {
     [System.Text.Json.Serialization.JsonIgnore] public string KindText => IsDirectory ? "Carpeta" : "Archivo";

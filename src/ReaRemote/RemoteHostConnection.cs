@@ -796,7 +796,9 @@ internal sealed class RemoteHostConnection : IAsyncDisposable
                     if (permissions.Files)
                     {
                         var request = RemoteProtocol.ReadJson<DirectoryRequest>(message);
-                        var listing = await Task.Run(() => RemoteFiles.List(request), cancellationToken).ConfigureAwait(false);
+                        var listing = request.DropPoint is { } point
+                            ? new DirectoryResponse(request.RequestId, await ExplorerDropFolder.ResolveAsync(point, cancellationToken).ConfigureAwait(false) ?? "", null, [])
+                            : await Task.Run(() => RemoteFiles.List(request), cancellationToken).ConfigureAwait(false);
                         await writer.WriteJsonAsync(MessageType.DirectoryResponse, listing, cancellationToken).ConfigureAwait(false);
                     }
                     break;

@@ -44,7 +44,9 @@ public partial class MainWindow
             var video = _viewer.ActiveVideo;
             var codec = video is null ? "JPEG" : $"{video.Codec} · {video.Encoder}";
             var target = video?.FramesPerSecond.ToString() ?? "adaptativo";
-            var text = $"{codec} · {stats.PresentedFrames:0} FPS mostrados · {stats.DecodedFrames:0} decodificados · objetivo {target} · {stats.ReceiveMegabits:0.0} Mbit/s · {stats.RoundTripMilliseconds:0} ms";
+            var frame = (_isFullscreen ? FullscreenRemoteImage : RemoteImage).Source as System.Windows.Media.Imaging.BitmapSource;
+            var resolution = frame is null ? "" : $" · {frame.PixelWidth} × {frame.PixelHeight}";
+            var text = $"{codec}{resolution} · {stats.PresentedFrames:0} FPS mostrados · objetivo {target} · {stats.ReceiveMegabits:0.0} Mbit/s · {stats.RoundTripMilliseconds:0} ms";
             PerformanceStatusTextBlock.Text = text; FullscreenPerformanceTextBlock.Text = text;
         }, Dispatcher);
         Closed += (_, _) => { CompositionTarget.Rendering -= CountPresentedFrame; _videoStatisticsTimer.Stop(); Interlocked.Exchange(ref _pendingNativeFrame, null)?.Dispose(); };

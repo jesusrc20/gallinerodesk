@@ -28,7 +28,8 @@ public partial class MainWindow
             }
         }
         QuickConnectCodeTextBox.FontSize = 20; QuickConnectCodeTextBox.Padding = new Thickness(12, 9, 12, 9);
-        QuickConnectButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(244, 67, 60));
+        QuickConnectButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 185, 0));
+        QuickConnectButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(32, 24, 0));
         QuickConnectButton.Content = "Conectar →";
         QuickConnectionStatusTextBlock.Visibility = Visibility.Collapsed;
         identity.Padding = new Thickness(0); identity.Margin = new Thickness(0); identity.BorderThickness = new Thickness(0);

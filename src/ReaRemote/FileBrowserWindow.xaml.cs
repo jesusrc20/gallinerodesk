@@ -8,6 +8,7 @@ public partial class FileBrowserWindow : Window
     private readonly RemoteViewer _viewer;
     private readonly CancellationTokenSource _stop = new();
     private string? _remoteParent;
+    private string? _remoteDirectory;
     private int _remoteRevision;
     private bool _transferring;
     private string _localDirectory;
@@ -36,7 +37,7 @@ public partial class FileBrowserWindow : Window
             var listing = await _viewer.ListDirectoryAsync(path, _stop.Token);
             if (revision != _remoteRevision || _stop.IsCancellationRequested) return;
             if (listing.Error is not null) { TransferStatusTextBlock.Text = listing.Error; return; }
-            _remoteParent = listing.Parent; RemotePathTextBox.Text = listing.Path; RemoteFilesGrid.ItemsSource = listing.Entries;
+            _remoteParent = listing.Parent; _remoteDirectory = listing.Path; RemotePathTextBox.Text = listing.Path; RemoteFilesGrid.ItemsSource = listing.Entries;
             TransferStatusTextBlock.Text = "Carpeta remota actualizada.";
         }
         catch (OperationCanceledException) { }
@@ -54,7 +55,8 @@ public partial class FileBrowserWindow : Window
     private async Task UploadPathsAsync(string[] paths)
     {
         if (_transferring) return;
-        if (string.IsNullOrWhiteSpace(RemotePathTextBox.Text)) { TransferStatusTextBlock.Text = "Abre primero la carpeta remota de destino."; return; }
+        var destination = _remoteDirectory;
+        if (string.IsNullOrWhiteSpace(destination)) { TransferStatusTextBlock.Text = "Abre primero la carpeta remota de destino."; return; }
         _transferring = true; TransferProgressBar.Visibility = Visibility.Visible;
         try
         {
@@ -62,13 +64,26 @@ public partial class FileBrowserWindow : Window
             {
                 _stop.Token.ThrowIfCancellationRequested();
                 TransferStatusTextBlock.Text = "Enviando " + Path.GetFileName(path) + "…";
-                await _viewer.UploadAsync(path, RemotePathTextBox.Text);
+                await _viewer.UploadAsync(path, destination);
             }
-            await LoadRemoteAsync(RemotePathTextBox.Text);
+            if (_remoteDirectory == destination) await LoadRemoteAsync(destination);
             TransferStatusTextBlock.Text = $"Se enviaron {paths.Length} elemento(s).";
         }
         catch (Exception error) { TransferStatusTextBlock.Text = error.Message; }
         finally { _transferring = false; TransferProgressBar.Visibility = Visibility.Collapsed; }
+    }
+    internal void OfferDroppedFiles(string[] paths)
+    {
+        TransferStatusTextBlock.Text = "Abre la carpeta remota de destino y pulsa «Copiar aquí».";
+        var copy = new System.Windows.Controls.Button { Content = "Copiar aquí", Margin = new Thickness(0, 8, 0, 0) };
+        if (TransferStatusTextBlock.Parent is not System.Windows.Controls.Panel panel) return;
+        panel.Children.Add(copy);
+        copy.Click += async (_, _) =>
+        {
+            if (_transferring || string.IsNullOrWhiteSpace(_remoteDirectory)) return;
+            panel.Children.Remove(copy);
+            await UploadPathsAsync(paths);
+        };
     }
     private async void Download_Click(object sender, RoutedEventArgs e)
     {

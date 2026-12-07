@@ -24,7 +24,8 @@ internal sealed class ParticipantOverlayWindow : Window
         {
             var handle = new WindowInteropHelper(this).Handle;
             SetWindowLongPtr(handle, -20, GetWindowLongPtr(handle, -20) | 0x08000020L | 0x80L);
-            SetWindowDisplayAffinity(handle, 0x11);
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) || !SetWindowDisplayAffinity(handle, 0x11))
+                _canvas.Visibility = Visibility.Hidden;
         };
         _cleanup = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) =>
         {
