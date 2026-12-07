@@ -221,7 +221,6 @@ public partial class MainWindow : Window
         host.ClipboardTextReceived += text => Dispatcher.BeginInvoke(() => ApplyRemoteClipboard(text));
         host.ChatReceived += message => Dispatcher.BeginInvoke(() => AppendChat(message));
         host.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => { ObserveHostParticipants(message); UpdateParticipants(message); });
-        host.CursorMoved += message => Dispatcher.BeginInvoke(() => ShowHostCursor(message));
         host.AuditEvent += entry => Dispatcher.BeginInvoke(() =>
         {
             ConnectionHistoryStore.Append(entry);

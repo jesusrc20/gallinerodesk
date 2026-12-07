@@ -16,11 +16,11 @@ public partial class MainWindow
         quickParent.Children.Remove(quick); identityParent.Children.Remove(identity);
         if (ToggleAvailabilityButton.Parent is Panel toggleParent) toggleParent.Children.Remove(ToggleAvailabilityButton);
         AvailabilityTextBlock.Visibility = Visibility.Collapsed;
-        quick.Padding = new Thickness(0); quick.Margin = new Thickness(0); quick.BorderThickness = new Thickness(0);
+        quick.Padding = new Thickness(0); quick.Margin = new Thickness(0); quick.BorderThickness = new Thickness(0); quick.Background = System.Windows.Media.Brushes.Transparent;
         if (quick.Child is StackPanel form)
         {
             var heading = form.Children.OfType<TextBlock>().FirstOrDefault();
-            if (heading is not null) { heading.Text = "Nueva conexión · introduce el código del otro equipo"; heading.FontSize = 13; }
+            if (heading is not null) { heading.Text = "Conectar por código"; heading.FontSize = 13; heading.Foreground = System.Windows.Media.Brushes.WhiteSmoke; }
             if (QuickConnectionPasswordBox.Parent is FrameworkElement passwordColumn && passwordColumn.Parent is Grid passwordRow)
             {
                 form.Children.Remove(passwordRow);
@@ -32,8 +32,9 @@ public partial class MainWindow
         QuickConnectButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(32, 24, 0));
         QuickConnectButton.Content = "Conectar →";
         QuickConnectionStatusTextBlock.Visibility = Visibility.Collapsed;
-        identity.Padding = new Thickness(0); identity.Margin = new Thickness(0); identity.BorderThickness = new Thickness(0);
-        SessionCodeTextBox.FontSize = 36; SessionCodeTextBox.Padding = new Thickness(0, 10, 0, 10); SessionCodeTextBox.BorderThickness = new Thickness(0); SessionCodeTextBox.Background = System.Windows.Media.Brushes.White;
+        identity.Padding = new Thickness(0); identity.Margin = new Thickness(0); identity.BorderThickness = new Thickness(0); identity.Background = System.Windows.Media.Brushes.Transparent;
+        SessionCodeTextBox.FontSize = 36; SessionCodeTextBox.Padding = new Thickness(0, 10, 0, 10); SessionCodeTextBox.BorderThickness = new Thickness(0); SessionCodeTextBox.Background = System.Windows.Media.Brushes.Transparent;
+        SessionCodeTextBox.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 185, 0));
         if (identity.Child is StackPanel fields)
         {
             foreach (var element in fields.Children.OfType<FrameworkElement>().Where(e => !ReferenceEquals(e, SessionCodeTextBox))) element.Visibility = Visibility.Collapsed;
