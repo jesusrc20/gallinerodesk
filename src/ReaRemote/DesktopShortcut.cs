@@ -5,7 +5,7 @@ namespace ReaRemote;
 
 internal static class DesktopShortcut
 {
-    internal static void Refresh(string desktop, string executable)
+    internal static void Refresh(string desktop, string executable, string iconDirectory)
     {
         if (!Directory.Exists(desktop)) return;
         var legacy = Path.Combine(desktop, "GallineroDesk.lnk");
@@ -27,7 +27,7 @@ internal static class DesktopShortcut
                     Marshal.ReleaseComObject(shortcut);
                     return;
                 }
-                try { SaveIcon(shortcut, executable); }
+                try { SaveIcon(shortcut, iconDirectory); }
                 finally { Marshal.ReleaseComObject(shortcut); }
             }
             else if (legacyMatches)
@@ -43,7 +43,7 @@ internal static class DesktopShortcut
                     updated.WorkingDirectory = original.WorkingDirectory;
                     updated.WindowStyle = original.WindowStyle;
                     updated.Hotkey = original.Hotkey;
-                    SaveIcon(renamed, executable);
+                    SaveIcon(renamed, iconDirectory);
                 }
                 finally
                 {
@@ -62,14 +62,30 @@ internal static class DesktopShortcut
         finally { if (release) Marshal.ReleaseComObject(shortcut); }
     }
 
-    private static void SaveIcon(object shortcut, string executable)
+    private static void SaveIcon(object shortcut, string iconDirectory)
     {
         dynamic link = shortcut;
-        var iconLocation = executable + ",0";
-        if (string.Equals((string)link.IconLocation, iconLocation, StringComparison.OrdinalIgnoreCase) &&
+        using var icon = typeof(DesktopShortcut).Assembly.GetManifestResourceStream("Remoto.DesktopIcon.ico")
+            ?? throw new IOException("No se encontró el icono de Remoto.");
+        using var bytes = new MemoryStream();
+        icon.CopyTo(bytes);
+        var content = bytes.ToArray();
+        var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content))[..12];
+        var iconPath = Path.Combine(iconDirectory, $"Remoto-{fingerprint}.ico");
+        var iconLocation = iconPath + ",0";
+        var iconReady = File.Exists(iconPath);
+        if (!iconReady)
+        {
+            Directory.CreateDirectory(iconDirectory);
+            File.WriteAllBytes(iconPath, content);
+        }
+        if (iconReady && string.Equals((string)link.IconLocation, iconLocation, StringComparison.OrdinalIgnoreCase) &&
             (string)link.Description == "Remoto") return;
         link.IconLocation = iconLocation;
         link.Description = "Remoto";
         link.Save();
+        NotifyShell(0x00002000, 0x0005, (string)link.FullName, IntPtr.Zero);
     }
+    [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
+    private static extern void NotifyShell(uint eventId, uint flags, string path, IntPtr unused);
 }

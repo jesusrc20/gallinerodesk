@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>GallineroDesk</AssemblyName>
     <RootNamespace>ReaRemote</RootNamespace>
-    <Version>0.15.10</Version>
+    <Version>0.15.11</Version>
     <Title>Remoto</Title>
     <AssemblyTitle>Remoto</AssemblyTitle>
     <Product>Remoto</Product>
@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\RemotoLogo.png" />
+    <EmbeddedResource Include="Assets\Remoto.ico" LogicalName="Remoto.DesktopIcon.ico" />
     <EmbeddedResource Include="Assets\video-runtime.json" LogicalName="GallineroDesk.VideoRuntime.json" />
     <EmbeddedResource Include="Assets\OPAQUE-LICENSE.txt" LogicalName="GallineroDesk.OPAQUE-LICENSE.txt" />
   </ItemGroup>

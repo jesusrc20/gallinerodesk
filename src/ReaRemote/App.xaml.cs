@@ -71,7 +71,7 @@ public partial class App : System.Windows.Application
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             _ = Task.Run(() =>
             {
-                try { DesktopShortcut.Refresh(desktop, UpdateService.InstalledExecutable); }
+                try { DesktopShortcut.Refresh(desktop, UpdateService.InstalledExecutable, System.IO.Path.Combine(AppDataPaths.LocalData, "icons")); }
                 catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
                     System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
                 {
