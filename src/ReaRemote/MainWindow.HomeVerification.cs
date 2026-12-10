@@ -10,6 +10,19 @@ public partial class MainWindow
         Directory.CreateDirectory(directory);
         try
         {
+            foreach (var (appearance, expectedDark) in new[]
+            {
+                ("Light", false), ("Dark", true), ("System", RemotoAppearance.IsDark("System"))
+            })
+            {
+                var startup = new StartupWindow(appearance);
+                var expectedColor = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(
+                    RemotoAppearance.BackgroundColor(expectedDark));
+                RequireDemo(startup.Background is System.Windows.Media.SolidColorBrush background && background.Color == expectedColor &&
+                    startup.Content is System.Windows.Controls.Image { Source: not null, HorizontalAlignment: System.Windows.HorizontalAlignment.Center, VerticalAlignment: VerticalAlignment.Center },
+                    "La pantalla inicial no aplica el tema y el logo centrado.");
+                startup.Close();
+            }
             RequireDemo(_homeDashboard is not null && HomeTab.Content == _homeDashboard && QuickConnectCodeTextBox.IsVisible && QuickConnectButton.IsVisible && SidebarCodeButton.IsVisible, "La nueva pantalla no muestra los controles reales.");
             _networkDevices["123456789"] = (new("123456789", IPAddress.Parse("192.168.1.20"), 49152, new string('A',64), "PC de Oficina", 4, true), Environment.TickCount64);
             _networkDevices["234567890"] = (new("234567890", IPAddress.Parse("192.168.1.21"), 49152, new string('B',64), "Laptop de Diseño", 4, true), Environment.TickCount64);

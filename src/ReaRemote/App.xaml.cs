@@ -1,5 +1,4 @@
-﻿using System.Configuration;
-using System.Data;
+using System.Windows.Threading;
 using System.Windows;
 
 namespace ReaRemote;
@@ -14,7 +13,7 @@ public partial class App : System.Windows.Application
     private EventWaitHandle? _activationEvent;
     private RegisteredWaitHandle? _activationWait;
     private BackgroundSupervisor? _supervisor;
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         if (NetworkReadiness.TryRunConfiguration(e.Args)) { Shutdown(Environment.ExitCode); return; }
@@ -50,6 +49,13 @@ public partial class App : System.Windows.Application
                 return;
             }
         }
+        StartupWindow? splash = null;
+        if (!e.Args.Any(argument => argument.EndsWith("-verify", StringComparison.Ordinal)))
+        {
+            splash = new StartupWindow(SettingsStore.Load().Appearance);
+            splash.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        }
         var window = new MainWindow();
         MainWindow = window;
         if (UpdateService.IsInstalled)
@@ -59,6 +65,20 @@ public partial class App : System.Windows.Application
             if (SettingsStore.Load().RecoverAfterCrash) _supervisor = BackgroundSupervisor.Start();
         }
         window.Show();
+        splash?.Close();
+        if (UpdateService.IsInstalled)
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            _ = Task.Run(() =>
+            {
+                try { DesktopShortcut.Refresh(desktop, UpdateService.InstalledExecutable); }
+                catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
+                    System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("No se pudo actualizar el acceso directo de Remoto: {0}", error.Message);
+                }
+            });
+        }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -75,4 +95,3 @@ public partial class App : System.Windows.Application
         base.OnExit(e);
     }
 }
-

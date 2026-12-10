@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>GallineroDesk</AssemblyName>
     <RootNamespace>ReaRemote</RootNamespace>
-    <Version>0.15.9</Version>
+    <Version>0.15.10</Version>
     <Title>Remoto</Title>
     <AssemblyTitle>Remoto</AssemblyTitle>
     <Product>Remoto</Product>

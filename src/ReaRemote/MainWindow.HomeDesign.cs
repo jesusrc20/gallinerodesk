@@ -120,10 +120,8 @@ public partial class MainWindow
 
     private void ApplyTheme()
     {
-        var dark = _settings.Appearance == "Dark" ||
-            (_settings.Appearance == "System" && Equals(Microsoft.Win32.Registry.GetValue(
-                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1), 0));
-        SetBrush("DashboardBackground", dark ? "#1C1C1E" : "#FFFFFF");
+        var dark = RemotoAppearance.IsDark(_settings.Appearance);
+        SetBrush("DashboardBackground", RemotoAppearance.BackgroundColor(dark));
         SetBrush("DashboardSurface", dark ? "#323236" : "#F4F4F5");
         SetBrush("DashboardInk", dark ? "#FAFAFA" : "#323236");
         SetBrush("DashboardMuted", dark ? "#A1A1AA" : "#626268");

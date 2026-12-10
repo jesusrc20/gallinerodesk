@@ -126,7 +126,6 @@
       <Border Grid.ColumnSpan="2" Background="{DynamicResource DashboardSurface}"/>
       <StackPanel x:Name="HeaderBrand" Grid.ColumnSpan="2" Panel.ZIndex="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0">
         <Button x:Name="SidebarToggleButton" Content="▥" Width="32" MinWidth="0" Style="{StaticResource HeaderButton}" Foreground="{DynamicResource DashboardAccent}" Click="SidebarToggle_Click" ToolTip="Mostrar u ocultar el panel lateral" AutomationProperties.Name="Alternar panel lateral" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-        <Image Source="Assets/RemotoLogo.png" Width="28" Height="28" Margin="6,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
         <TextBlock Text="Remoto" Foreground="{DynamicResource DashboardAccent}" VerticalAlignment="Center" FontSize="22" FontWeight="Bold" Margin="9,0,0,0" IsHitTestVisible="False"/>
         <TextBlock x:Name="WindowIdentityTextBlock" Visibility="Collapsed"/>
         <ComboBox x:Name="ThemeSelector" Visibility="Collapsed" AutomationProperties.Name="Tema de Remoto" SelectionChanged="ThemeSelector_SelectionChanged">
