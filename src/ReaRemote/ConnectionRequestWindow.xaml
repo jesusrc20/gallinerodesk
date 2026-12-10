@@ -1,6 +1,6 @@
 <Window x:Class="ReaRemote.ConnectionRequestWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Solicitud de conexión · GallineroDesk" Width="920" Height="650" MinWidth="780" MinHeight="540"
+ Title="Solicitud de conexión · Remoto" Width="920" Height="650" MinWidth="780" MinHeight="540"
  WindowStartupLocation="CenterScreen" Topmost="True" ShowActivated="False" Background="{StaticResource WindowBrush}">
  <Window.Resources>
   <Style TargetType="TabItem"><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#626975"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="TabPill" Background="Transparent" CornerRadius="6" Padding="14,9" Margin="0,0,6,10"><ContentPresenter ContentSource="Header"/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="TabPill" Property="Background" Value="#E6F0FC"/><Setter Property="Foreground" Value="#1A63AD"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabPill" Property="Background" Value="#EFF3F8"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
@@ -9,7 +9,7 @@
   <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="18">
    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="0"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel>
-     <Image Source="Assets/GallineroDeskLogo.png" Width="62" Height="62" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+     <Image Source="Assets/RemotoLogo.png" Width="62" Height="62" HorizontalAlignment="Left" Margin="0,0,0,14"/>
      <TextBlock x:Name="PeerNameText" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap"/>
      <TextBlock x:Name="PeerCodeText" FontSize="16" Margin="0,4,0,10" Foreground="{StaticResource MutedBrush}"/>
      <TextBlock x:Name="ConnectionStateText" Text="Quiere conectarse a tu equipo" TextWrapping="Wrap"/>

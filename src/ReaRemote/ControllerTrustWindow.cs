@@ -12,7 +12,7 @@ internal sealed class ControllerTrustWindow : Window
 {
     public ControllerTrustWindow(string name, Func<Task> enforce)
     {
-        Title = "Equipos autorizados · GallineroDesk"; Width = 650; Height = 630; MinWidth = 550; MinHeight = 530;
+        Title = "Equipos autorizados · Remoto"; Width = 650; Height = 630; MinWidth = 550; MinHeight = 530;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var config = ControllerTrustStore.Load(); var controllers = config.Controllers.ToList();
         var panel = new StackPanel { Margin = new Thickness(24) }; Content = new ScrollViewer { Content = panel };

@@ -27,7 +27,7 @@ public partial class MainWindow
             lockLast.Click += (_, _) => { _settings.LockOnLastDisconnect = lockLast.IsChecked == true; SettingsStore.Save(_settings); if (_host is not null) _host.LockOnLastDisconnect = _settings.LockOnLastDisconnect; }; preferences.Children.Add(lockLast);
             var trust = new Button { Content = "Gestionar equipos autorizados", Margin = new Thickness(0, 14, 0, 0) };
             trust.Click += (_, _) => { try { new ControllerTrustWindow(_settings.DisplayName, () => _host?.EnforceClientTrustAsync() ?? Task.CompletedTask) { Owner = this }.ShowDialog(); } catch (Exception error) { ToastWindow.Notify("No se pudo abrir la lista", error.Message, error: true); } }; preferences.Children.Add(trust);
-            var quit = new Button { Content = "Salir completamente de GallineroDesk", Margin = new Thickness(0, 10, 0, 0) }; quit.Click += (_, _) => ExitApplication(); preferences.Children.Add(quit);
+            var quit = new Button { Content = "Salir completamente de Remoto", Margin = new Thickness(0, 10, 0, 0) }; quit.Click += (_, _) => ExitApplication(); preferences.Children.Add(quit);
         }
         GroupControlCheckBox.Unchecked += async (_, _) => { foreach (var child in _sessionWindows.ToArray()) await child._viewer.ReleaseInputAsync(); };
         RefreshSavedCards();

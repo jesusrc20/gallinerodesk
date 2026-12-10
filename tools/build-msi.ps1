@@ -18,6 +18,6 @@ if (-not (Test-Path -LiteralPath $wix)) {
     & $dotnet tool install wix --version 5.0.2 --tool-path $toolDirectory
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar WiX para construir el MSI.' }
 }
-& $wix build (Join-Path $projectRoot 'installer\GallineroDesk.wxs') -arch x64 -d "ProgramExe=$program" -d "ProgramVersion=$version" -d ("ProgramIcon=" + (Join-Path $projectRoot 'src\ReaRemote\Assets\GallineroDesk.ico')) -o $output
+& $wix build (Join-Path $projectRoot 'installer\GallineroDesk.wxs') -arch x64 -d "ProgramExe=$program" -d "ProgramVersion=$version" -d ("ProgramIcon=" + (Join-Path $projectRoot 'src\ReaRemote\Assets\Remoto.ico')) -o $output
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output)) { throw 'No se pudo generar el MSI.' }
 Get-Item -LiteralPath $output | Select-Object FullName,Length

@@ -135,7 +135,7 @@ public partial class MainWindow
             }
             if (endpoint is null)
             {
-                ShowConnectionStatus("No se encontró el equipo. Comprueba que esté activo y actualizado. Si usas Wi-Fi compartido, actualiza también GallineroDesk en la PC que comparte la conexión. Usa Revisar disponibilidad de red para comprobar acceso y firewall.");
+                ShowConnectionStatus("No se encontró el equipo. Comprueba que esté activo y actualizado. Si usas Wi-Fi compartido, actualiza también Remoto en la PC que comparte la conexión. Usa Revisar disponibilidad de red para comprobar acceso y firewall.");
                 return;
             }
             ShowConnectionStatus("Equipo encontrado. Verificando contraseña o solicitando autorización…");

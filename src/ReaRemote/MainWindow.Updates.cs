@@ -63,7 +63,7 @@ public partial class MainWindow
             var progress = new Progress<int>(percent =>
             {
                 if (!_updatesCancellation.IsCancellationRequested)
-                    UpdateStatusTextBlock.Text = $"Descargando GallineroDesk {result.AvailableVersion!.ToString(3)}… {percent}%";
+                    UpdateStatusTextBlock.Text = $"Descargando Remoto {result.AvailableVersion!.ToString(3)}… {percent}%";
             });
             var package = await UpdateService.DownloadAsync(result.Manifest, timeout.Token, progress);
             if (_updatesCancellation.IsCancellationRequested) return;
@@ -100,7 +100,7 @@ public partial class MainWindow
             UpdateService.VerifyHash(pending.Path, pending.Manifest.Sha256);
             var target = Environment.ProcessPath ?? throw new IOException("No se encontró la aplicación instalada.");
             await StopHostAsync();
-            UpdateStatusTextBlock.Text = "Aplicando actualización. GallineroDesk se abrirá de nuevo en unos segundos…";
+            UpdateStatusTextBlock.Text = "Aplicando actualización. Remoto se abrirá de nuevo en unos segundos…";
             UpdateService.StartInstaller(pending.Path, target, pending.Manifest.Sha256);
             await PrepareShutdownAsync();
             System.Windows.Application.Current.Shutdown();

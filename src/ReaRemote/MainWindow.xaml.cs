@@ -109,7 +109,7 @@ public partial class MainWindow : Window
         MuteAudioCheckBox.IsEnabled = false;
         SyncClipboardCheckBox.IsEnabled = false;
         SyncClipboardCheckBox.ToolTip = "La demo utiliza únicamente el botón Pegar texto de ejemplo.";
-        Title = "GallineroDesk · demostración";
+        Title = "Remoto · demostración";
         StatusTextBlock.Text = "DEMO · buscando PC de prueba…";
         try
         {
@@ -142,7 +142,7 @@ public partial class MainWindow : Window
         SyncClipboardCheckBox.IsEnabled = true;
         SyncClipboardCheckBox.ToolTip = null;
         StartDemoButton.IsEnabled = true;
-        Title = "GallineroDesk";
+        Title = "Remoto";
         SetViewerConnectButtons(true);
     }
 
@@ -906,7 +906,7 @@ public partial class MainWindow : Window
             Filter = "Vídeo MJPEG AVI (*.avi)|*.avi",
             DefaultExt = ".avi",
             AddExtension = true,
-            FileName = $"GallineroDesk-{DateTime.Now:yyyyMMdd-HHmmss}.avi",
+            FileName = $"Remoto-{DateTime.Now:yyyyMMdd-HHmmss}.avi",
             OverwritePrompt = true
         };
         if (dialog.ShowDialog(DialogOwner) != true)
@@ -1547,7 +1547,7 @@ public partial class MainWindow : Window
         {
             return;
         }
-        if (System.Windows.MessageBox.Show(DialogOwner, $"¿Eliminar {entry.Alias} de la libreta?", "GallineroDesk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (System.Windows.MessageBox.Show(DialogOwner, $"¿Eliminar {entry.Alias} de la libreta?", "Remoto", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -1578,7 +1578,7 @@ public partial class MainWindow : Window
 
     private void ClearHistoryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (System.Windows.MessageBox.Show(DialogOwner, "¿Borrar todo el historial local de conexiones?", "GallineroDesk", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (System.Windows.MessageBox.Show(DialogOwner, "¿Borrar todo el historial local de conexiones?", "Remoto", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -1604,7 +1604,7 @@ public partial class MainWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(InvitationTokenTextBox.Text))
         {
-            System.Windows.Clipboard.SetText($"GallineroDesk\nCódigo: {PersistentDeviceIdentity.Code}\nInvitación: {InvitationTokenTextBox.Text}");
+            System.Windows.Clipboard.SetText($"Remoto\nCódigo: {PersistentDeviceIdentity.Code}\nInvitación: {InvitationTokenTextBox.Text}");
             StatusTextBlock.Text = "Invitación copiada. Compártela por un canal confiable.";
         }
     }
@@ -1681,7 +1681,7 @@ public partial class MainWindow : Window
             return;
         }
         if (System.Windows.MessageBox.Show(DialogOwner,
-                "Windows se reiniciará en el equipo remoto. GallineroDesk intentará reconectar durante 10 minutos cuando el usuario vuelva a iniciar sesión. ¿Continuar?",
+                "Windows se reiniciará en el equipo remoto. Remoto intentará reconectar durante 10 minutos cuando el usuario vuelva a iniciar sesión. ¿Continuar?",
                 "Reiniciar equipo remoto", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
@@ -1766,7 +1766,7 @@ public partial class MainWindow : Window
     private void ShowError(string message)
     {
         StatusTextBlock.Text = message;
-        System.Windows.MessageBox.Show(DialogOwner, message, "GallineroDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
+        System.Windows.MessageBox.Show(DialogOwner, message, "Remoto", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     protected override void OnClosed(EventArgs e)

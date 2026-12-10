@@ -182,7 +182,7 @@ public partial class MainWindow
         var parent = content.Parent as Panel; var index = parent?.Children.IndexOf(content) ?? -1;
         if (parent is not null) parent.Children.Remove(content); else if (sourceTab is not null) sourceTab.Content = null; else return;
         var oldMargin = content.Margin; var oldVisibility = content.Visibility; content.Visibility = Visibility.Visible; content.Margin = new Thickness(0);
-        var dialog = new Window { Owner = this, Title = title + " · GallineroDesk", Width = sourceTab is null ? 620 : 1000, Height = 620, MinWidth = 480, MinHeight = 380, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("WindowBrush"), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(22), Content = content } };
+        var dialog = new Window { Owner = this, Title = title + " · Remoto", Width = sourceTab is null ? 620 : 1000, Height = 620, MinWidth = 480, MinHeight = 380, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("WindowBrush"), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(22), Content = content } };
         _actionWindows[title] = dialog;
         dialog.Closed += (_, _) => { ((ScrollViewer)dialog.Content).Content = null; content.Margin = oldMargin; content.Visibility = oldVisibility; if (parent is not null) parent.Children.Insert(Math.Min(index, parent.Children.Count), content); else if (sourceTab is not null) sourceTab.Content = content; _actionWindows.Remove(title); UpdateReadiness(); };
         dialog.Show();

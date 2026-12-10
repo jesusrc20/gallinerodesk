@@ -9,7 +9,7 @@ internal sealed class DevicePermissionsWindow : Window
     public SessionPermissions DefaultPermissions { get; private set; }
     public DevicePermissionsWindow(SessionPermissions defaults, string? code = null)
     {
-        Title = "Permisos de acceso · GallineroDesk"; Width = 590; Height = 615; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "Permisos de acceso · Remoto"; Width = 590; Height = 615; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         DefaultPermissions = defaults;
         Content = new DevicePermissionsView(defaults, permissions => { DefaultPermissions = permissions; DialogResult = true; }, code);
     }

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:ReaRemote"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="GallineroDesk" Icon="Assets/GallineroDeskLogo.png" Height="820" Width="1280" MinHeight="620" MinWidth="940"
+        Title="Remoto" Icon="Assets/RemotoLogo.png" Height="820" Width="1280" MinHeight="620" MinWidth="940"
         WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen" Background="{StaticResource WindowBrush}" PreviewKeyDown="MainWindow_PreviewKeyDown">
     <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False" /></shell:WindowChrome.WindowChrome>
     <Window.Resources>
@@ -126,9 +126,10 @@
       <Border Grid.ColumnSpan="2" Background="{DynamicResource DashboardSurface}"/>
       <StackPanel x:Name="HeaderBrand" Grid.ColumnSpan="2" Panel.ZIndex="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0">
         <Button x:Name="SidebarToggleButton" Content="▥" Width="32" MinWidth="0" Style="{StaticResource HeaderButton}" Foreground="{DynamicResource DashboardAccent}" Click="SidebarToggle_Click" ToolTip="Mostrar u ocultar el panel lateral" AutomationProperties.Name="Alternar panel lateral" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-        <TextBlock Text="GallineroDesk" Foreground="{DynamicResource DashboardAccent}" VerticalAlignment="Center" FontSize="22" FontWeight="Bold" Margin="9,0,0,0" IsHitTestVisible="False"/>
+        <Image Source="Assets/RemotoLogo.png" Width="28" Height="28" Margin="6,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <TextBlock Text="Remoto" Foreground="{DynamicResource DashboardAccent}" VerticalAlignment="Center" FontSize="22" FontWeight="Bold" Margin="9,0,0,0" IsHitTestVisible="False"/>
         <TextBlock x:Name="WindowIdentityTextBlock" Visibility="Collapsed"/>
-        <ComboBox x:Name="ThemeSelector" Visibility="Collapsed" AutomationProperties.Name="Tema de GallineroDesk" SelectionChanged="ThemeSelector_SelectionChanged">
+        <ComboBox x:Name="ThemeSelector" Visibility="Collapsed" AutomationProperties.Name="Tema de Remoto" SelectionChanged="ThemeSelector_SelectionChanged">
           <ComboBoxItem Content="Claro" Tag="Light"/><ComboBoxItem Content="Oscuro" Tag="Dark"/><ComboBoxItem Content="Sistema" Tag="System"/>
         </ComboBox>
       </StackPanel>
@@ -197,7 +198,7 @@
                             <DockPanel>
                                 <Button x:Name="StartDemoButton" DockPanel.Dock="Right" Content="Probar sin otra PC →" Click="StartDemoButton_Click" VerticalAlignment="Center" Margin="18,0,0,0" />
                                 <StackPanel>
-                                    <TextBlock Text="Conoce GallineroDesk con una demostración" FontSize="17" FontWeight="SemiBold" />
+                                    <TextBlock Text="Conoce Remoto con una demostración" FontSize="17" FontWeight="SemiBold" />
                                     <TextBlock Text="Un escritorio interactivo para definir el diseño y probar las herramientas, sin Internet ni otra computadora." Style="{StaticResource CaptionText}" Margin="0,6,0,0" />
                                 </StackPanel>
                             </DockPanel>
@@ -236,7 +237,7 @@
                                             <Border Style="{StaticResource StepBadge}"><TextBlock Text="2" Foreground="{StaticResource PrimaryBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                                             <StackPanel Grid.Column="1">
                                                 <TextBlock Text="Detalles de la red local" Style="{StaticResource SectionTitle}" />
-                                                <TextBlock Text="GallineroDesk localiza estos datos automáticamente cuando escribes un código." Style="{StaticResource CaptionText}" />
+                                                <TextBlock Text="Remoto localiza estos datos automáticamente cuando escribes un código." Style="{StaticResource CaptionText}" />
                                             </StackPanel>
                                         </Grid>
                                         <Label Content="Ruta activa" Margin="0,18,0,0" />
@@ -400,7 +401,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <StackPanel>
                         <TextBlock Text="Chat de la sesión" Style="{StaticResource PageTitle}" />
-                        <TextBlock Text="Envía mensajes breves sin salir de GallineroDesk. El chat solo está disponible durante una conexión activa." Style="{StaticResource PageDescription}" />
+                        <TextBlock Text="Envía mensajes breves sin salir de Remoto. El chat solo está disponible durante una conexión activa." Style="{StaticResource PageDescription}" />
                     </StackPanel>
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="270" /></Grid.ColumnDefinitions>
@@ -564,7 +565,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Inicio y reconexión" Style="{StaticResource SectionTitle}" />
                                         <TextBlock Text="La reconexión tras reiniciar funciona cuando Windows vuelve a iniciar sesión y el anfitrión local se abre automáticamente." Style="{StaticResource CaptionText}" />
-                                        <CheckBox x:Name="StartWithWindowsCheckBox" Content="Iniciar GallineroDesk con Windows" Margin="0,14,0,0" />
+                                        <CheckBox x:Name="StartWithWindowsCheckBox" Content="Iniciar Remoto con Windows" Margin="0,14,0,0" />
                                         <CheckBox x:Name="AutoStartLocalHostCheckBox" Content="Estar disponible en la red local al abrir" Margin="0,10,0,0" />
                                         <Button Content="Guardar inicio automático" Click="SaveStartupButton_Click" HorizontalAlignment="Left" Margin="0,14,0,0" />
                                     </StackPanel>
@@ -573,8 +574,8 @@
                                 <Border Style="{StaticResource CardStyle}" Margin="0,16,0,18">
                                     <StackPanel>
                                         <TextBlock Text="Actualizaciones automáticas" Style="{StaticResource SectionTitle}" />
-                                        <TextBlock Text="Recibe las versiones estables de GallineroDesk desde GitHub. Se descargan en segundo plano y se aplican cuando el equipo está libre." Style="{StaticResource CaptionText}" />
-                                        <CheckBox x:Name="AutomaticUpdatesCheckBox" Content="Mantener GallineroDesk actualizado automáticamente" Margin="0,14,0,0" Checked="AutomaticUpdatesCheckBox_Changed" Unchecked="AutomaticUpdatesCheckBox_Changed" />
+                                        <TextBlock Text="Recibe las versiones estables de Remoto desde GitHub. Se descargan en segundo plano y se aplican cuando el equipo está libre." Style="{StaticResource CaptionText}" />
+                                        <CheckBox x:Name="AutomaticUpdatesCheckBox" Content="Mantener Remoto actualizado automáticamente" Margin="0,14,0,0" Checked="AutomaticUpdatesCheckBox_Changed" Unchecked="AutomaticUpdatesCheckBox_Changed" />
                                         <TextBlock Text="Canal público de versiones · no requiere una cuenta ni iniciar sesión" Style="{StaticResource CaptionText}" Margin="0,10,0,0" />
                                         <WrapPanel Margin="0,12,0,0">
                                             <Button x:Name="CheckUpdatesButton" Content="Buscar actualizaciones" Click="CheckUpdatesButton_Click" />
@@ -582,7 +583,7 @@
                                         <TextBlock x:Name="UpdateStatusTextBlock" Text="Comprobación al abrir y cada seis horas. Las sesiones activas no se interrumpen." Style="{StaticResource CaptionText}" Margin="0,10,0,0" />
                                         <Expander Header="Canal de actualización personalizado" Margin="0,12,0,0">
                                             <StackPanel>
-                                                <TextBlock Text="Opcional. Deja este campo vacío para usar el canal público de GallineroDesk." Style="{StaticResource CaptionText}" />
+                                                <TextBlock Text="Opcional. Deja este campo vacío para usar el canal público de Remoto." Style="{StaticResource CaptionText}" />
                                                 <TextBox x:Name="UpdateManifestTextBox" Margin="0,8,0,0" />
                                             </StackPanel>
                                         </Expander>
@@ -597,13 +598,13 @@
             <TabItem x:Name="GuideTab" Visibility="Collapsed" Header="?   Guía paso a paso">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
-                        <TextBlock Text="Aprende a usar GallineroDesk" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Aprende a usar Remoto" Style="{StaticResource PageTitle}" />
                         <TextBlock Text="Una guía completa y práctica para compartir un equipo, conectarte por código y utilizar cada herramienta de una sesión remota." Style="{StaticResource PageDescription}" />
 
                         <Border Background="#E8F3FC" BorderBrush="#CFE4F7" BorderThickness="1" CornerRadius="8" Padding="22">
                             <StackPanel>
                                 <TextBlock Text="Inicio rápido · de cero a conectado" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="1   Abre GallineroDesk en las dos computadoras." Margin="0,10,0,0" />
+                                <TextBlock Text="1   Abre Remoto en las dos computadoras." Margin="0,10,0,0" />
                                 <TextBlock Text="2   Comprueba que ambos equipos estén en la misma red local." Margin="0,8,0,0" />
                                 <TextBlock Text="3   En la PC que será controlada, abre “Inicio” y comprueba que indique Disponible." Margin="0,8,0,0" />
                                 <TextBlock Text="4   Selecciona la otra PC en Equipos disponibles en tu red, en Inicio." Margin="0,8,0,0" />
@@ -696,7 +697,7 @@
                             </Border>
                         </Expander>
 
-                        <Expander Header="6. Funciones GallineroDesk Pro" Margin="0,0,0,10">
+                        <Expander Header="6. Funciones Remoto Pro" Margin="0,0,0,10">
                             <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
                                 <StackPanel>
                                     <TextBlock Text="Configura las herramientas Pro" Style="{StaticResource SectionTitle}" />
@@ -717,8 +718,8 @@
                                 <StackPanel>
                                     <TextBlock Text="Si algo no conecta" Style="{StaticResource SectionTitle}" />
                                     <TextBlock Text="• Confirma que la PC remota muestra “Esperando conexión” y que el código tiene 9 dígitos." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="• Código no encontrado: comprueba que la otra PC esté disponible, en la misma red y permita la conexión local de GallineroDesk." TextWrapping="Wrap" Margin="0,8,0,0" />
-                                    <TextBlock Text="• Red local: los equipos deben estar en la misma subred y permitir la comunicación de GallineroDesk. El código se busca automáticamente." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Código no encontrado: comprueba que la otra PC esté disponible, en la misma red y permita la conexión local de Remoto." TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="• Red local: los equipos deben estar en la misma subred y permitir la comunicación de Remoto. El código se busca automáticamente." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Sin imagen o control: pide al propietario que acepte la solicitud y mantenga abierta la aplicación." TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <TextBlock Text="• Identidad cambiada: no ignores la alerta. Confirma por otro medio que el equipo fue reinstalado o regeneró su identidad antes de volver a confiar." TextWrapping="Wrap" Margin="0,8,0,0" />
                                 </StackPanel>
@@ -800,15 +801,15 @@
         <StackPanel Grid.Column="0" Visibility="Collapsed" Margin="20,20,18,0" VerticalAlignment="Top" IsHitTestVisible="False">
             <StackPanel Orientation="Horizontal">
                 <Border Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="7" Width="40" Height="40" Padding="3">
-                    <Image Source="Assets/GallineroDeskLogo.png" Stretch="Uniform" />
+                    <Image Source="Assets/RemotoLogo.png" Stretch="Uniform" />
                 </Border>
                 <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="GallineroDesk" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="Remoto" FontSize="16" FontWeight="SemiBold" />
                     <TextBlock Text="Asistencia segura" Foreground="{StaticResource MutedBrush}" FontSize="11" />
                 </StackPanel>
             </StackPanel>
             <Border Background="#E8F3FC" CornerRadius="10" Padding="9,4" HorizontalAlignment="Left" Margin="0,18,0,0">
-                <TextBlock x:Name="VersionTextBlock" Text="GallineroDesk" Foreground="#1B6FC2" FontSize="11" FontWeight="SemiBold" />
+                <TextBlock x:Name="VersionTextBlock" Text="Remoto" Foreground="#1B6FC2" FontSize="11" FontWeight="SemiBold" />
             </Border>
         </StackPanel>
 
@@ -836,7 +837,7 @@
             </Border>
             <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" Padding="10,7" Background="#E6292929" CornerRadius="8">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="FullscreenPerformanceTextBlock" Text="GallineroDesk · pantalla completa" Foreground="White" VerticalAlignment="Center" Margin="4,0,14,0" />
+                    <TextBlock x:Name="FullscreenPerformanceTextBlock" Text="Remoto · pantalla completa" Foreground="White" VerticalAlignment="Center" Margin="4,0,14,0" />
                     <Button Content="Salir (Esc)" Click="ExitFullscreenButton_Click" Style="{StaticResource SecondaryButton}" />
                 </StackPanel>
             </Border>

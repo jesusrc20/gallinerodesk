@@ -44,7 +44,7 @@ public partial class MainWindow
     private void OpenFileBrowser_Click(object sender, RoutedEventArgs e)
     {
         if (!_viewer.IsConnected || !_viewer.GrantedPermissions.Files) { ToastWindow.Notify("Archivos no disponibles", "Conecta una sesión con permiso de archivos para abrir el explorador."); return; }
-        if (_viewer.ProtocolVersion < 2) { ToastWindow.Notify("Actualiza el otro equipo", "El explorador remoto necesita GallineroDesk 0.12 o posterior. Puedes usar Enviar archivo mientras se actualiza."); return; }
+        if (_viewer.ProtocolVersion < 2) { ToastWindow.Notify("Actualiza el otro equipo", "El explorador remoto necesita Remoto 0.12 o posterior. Puedes usar Enviar archivo mientras se actualiza."); return; }
         if (_fileBrowser is not null) { _fileBrowser.Activate(); return; }
         _fileBrowser = new FileBrowserWindow(_viewer, _settings.ReceiveDirectory);
         _fileBrowser.Closed += (_, _) => _fileBrowser = null;
@@ -57,7 +57,7 @@ public partial class MainWindow
         var existing = _sessionWindows.FirstOrDefault(w => w.ViewerCodeTextBox.Text == code);
         if (existing is not null) { SessionTabs.SelectedItem = _sessionTabs.GetValueOrDefault(existing); return; }
         if (_sessionWindows.Count >= 16) { ShowConnectionStatus("Ya hay 16 sesiones abiertas. Cierra una antes de añadir otra."); return; }
-        var child = new MainWindow(true) { _workspaceOwner = this, _selectedDiscoveredEndpoint = discovered, Title = $"GallineroDesk · {code}", Width = 1160, Height = 760 };
+        var child = new MainWindow(true) { _workspaceOwner = this, _selectedDiscoveredEndpoint = discovered, Title = $"Remoto · {code}", Width = 1160, Height = 760 };
         child.ViewerCodeTextBox.Text = code;
         child.ViewerInvitationTextBox.Text = ViewerInvitationTextBox.Text;
         child.ViewerUnattendedPasswordBox.Password = string.IsNullOrEmpty(QuickConnectionPasswordBox.Password) ? ViewerUnattendedPasswordBox.Password : QuickConnectionPasswordBox.Password;
@@ -66,7 +66,7 @@ public partial class MainWindow
         child.ViewerTotpTextBox.Text = string.IsNullOrWhiteSpace(QuickTotpTextBox.Text) ? ViewerTotpTextBox.Text : QuickTotpTextBox.Text;
         child.HomeTab.Visibility = Visibility.Collapsed; child.WorkspaceTab.Visibility = Visibility.Collapsed; child.ProTab.Visibility = Visibility.Collapsed;
         child.NavigationTabs.SelectedItem = child.ConnectTab;
-        child.WindowIdentityTextBlock.Text = $"GallineroDesk · Conectando a {code}";
+        child.WindowIdentityTextBlock.Text = $"Remoto · Conectando a {code}";
         _sessionWindows.Add(child);
         child.Closed += (_, _) => { _sessionWindows.Remove(child); if (_sessionTabs.Remove(child, out var tab)) { SessionTabs.Items.Remove(tab); tab.Content = null; } _previews.Remove(child); _batchSelection.Remove(child); RefreshWorkspace(); };
         child.FramePresented += image => { if (_previews.TryGetValue(child, out var preview)) preview.Source = image; };
@@ -85,7 +85,7 @@ public partial class MainWindow
             ShowConnectionStatus(child.QuickConnectionStatusTextBlock.Text);
             child.ConnectionSetupPanel.Visibility = Visibility.Visible; return;
         }
-        child.WindowIdentityTextBlock.Text = $"{child._viewer.HostName ?? code} · GallineroDesk";
+        child.WindowIdentityTextBlock.Text = $"{child._viewer.HostName ?? code} · Remoto";
         child.Title = child.WindowIdentityTextBlock.Text;
         await SyncSessionVisibilityAsync();
         if (_rememberConnection.IsChecked == true && !string.IsNullOrEmpty(connectionPassword)) ConnectionSecretStore.Save(code, connectionPassword);
@@ -198,7 +198,7 @@ public partial class MainWindow
             _settings.CloseToTray = CloseToTrayCheckBox.IsChecked == true;
             SettingsStore.Save(_settings); _viewer.DisplayName = name;
             if (_host is not null) _host.DisplayName = name;
-            WindowIdentityTextBlock.Text = $"GallineroDesk {UpdateService.DisplayVersion} · {name}";
+            WindowIdentityTextBlock.Text = $"Remoto {UpdateService.DisplayVersion} · {name}";
             ToastWindow.Notify("Preferencias guardadas", "El nombre se aplicará a las nuevas sesiones. La recepción de archivos ya usa tus preferencias.");
         }
         catch (Exception error) { ToastWindow.Notify("No se pudieron guardar las preferencias", error.Message, error: true); }
@@ -209,7 +209,7 @@ public partial class MainWindow
     }
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new Microsoft.Win32.SaveFileDialog { Title = "Guardar diagnóstico de GallineroDesk", Filter = "Archivo ZIP|*.zip", FileName = $"GallineroDesk-diagnostico-{DateTime.Now:yyyyMMdd-HHmm}.zip" };
+        var picker = new Microsoft.Win32.SaveFileDialog { Title = "Guardar diagnóstico de Remoto", Filter = "Archivo ZIP|*.zip", FileName = $"Remoto-diagnostico-{DateTime.Now:yyyyMMdd-HHmm}.zip" };
         if (picker.ShowDialog(DialogOwner) != true) return;
         try { DiagnosticsExporter.Export(picker.FileName, _settings, _host?.Participants.Count ?? 0, _sessionWindows.Count); ToastWindow.Notify("Diagnóstico guardado", "Incluye versiones, configuración no confidencial y eventos. No contiene contraseñas, identidades privadas ni pantallas."); }
         catch (Exception error) { ToastWindow.Notify("No se pudo guardar el diagnóstico", error.Message, error: true); }

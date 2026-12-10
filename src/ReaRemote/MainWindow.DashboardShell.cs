@@ -72,7 +72,7 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetName(ThemeSelector, "Tema de la aplicación");
         var dialog = new Window
         {
-            Owner = this, Title = "Preferencias · GallineroDesk", Width = 410, Height = 215,
+            Owner = this, Title = "Preferencias · Remoto", Width = 410, Height = 215,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (System.Windows.Media.Brush)FindResource("DashboardBackground"), Content = stack
         };
@@ -155,7 +155,7 @@ public partial class MainWindow
             ("Sesiones", "Conexiones e historial", [("Conexiones y participantes", () => OpenActionPanel("Conexiones y participantes", ConnectionManagementPanel)), ("Historial de conexiones", () => OpenActionPanel("Historial de conexiones", SectionOf(ConnectionHistoryListBox))), ("Chat", () => ToggleFloatingChat_Click(this, new RoutedEventArgs()))]),
             ("", "Invitación temporal", [("Invitación temporal", () => OpenActionPanel("Invitación temporal", SectionOf(InvitationMinutesTextBox)))]),
             ("Equipo", "Detalles del equipo", [("Perfil del equipo", () => OpenActionPanel("Perfil del equipo", SectionOf(DisplayNameTextBox))), ("Detalles de este equipo", () => OpenActionPanel("Detalles de este equipo", (FrameworkElement)HostFingerprintTextBox.Parent.GetVisualAncestor<Grid>()))]),
-            ("", "Licencias y salida", [("Licencias", () => AuthenticationLicenses_Click(this, new RoutedEventArgs())), ("Salir de GallineroDesk", ExitApplication)])
+            ("", "Licencias y salida", [("Licencias", () => AuthenticationLicenses_Click(this, new RoutedEventArgs())), ("Salir de Remoto", ExitApplication)])
         };
         var categories = new List<Button>();
         foreach (var (group, name, options) in groups)

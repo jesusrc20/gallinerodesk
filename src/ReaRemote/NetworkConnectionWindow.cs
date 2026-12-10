@@ -13,7 +13,7 @@ internal sealed class NetworkConnectionWindow : Window
     public bool Remember => _remember.IsChecked == true;
     public NetworkConnectionWindow(string name, string code, bool passwordEnabled, bool allowRequest = true)
     {
-        Title = "Conectar · GallineroDesk"; Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "Conectar · Remoto"; Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("CardBrush");
         var panel = new StackPanel { Margin = new Thickness(24) }; Content = panel;
         panel.Children.Add(new TextBlock { Text = "Conectar a " + (string.IsNullOrWhiteSpace(name) ? ConnectionRequestWindow.FormatCode(code) : name), FontSize = 21, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });

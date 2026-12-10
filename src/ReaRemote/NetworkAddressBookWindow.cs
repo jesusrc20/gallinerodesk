@@ -10,7 +10,7 @@ internal sealed class NetworkAddressBookWindow : Window
     public string? ConnectCode { get; private set; }
     public NetworkAddressBookWindow(IReadOnlyList<LocalDeviceEndpoint> network, Func<string, Task> wake)
     {
-        Title = "Libreta de equipos · GallineroDesk"; Width = 860; Height = 570; MinWidth = 760; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "Libreta de equipos · Remoto"; Width = 860; Height = 570; MinWidth = 760; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Content = new NetworkAddressBookView(network, wake, code => { ConnectCode = code; Close(); });
     }
 }

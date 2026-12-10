@@ -40,7 +40,7 @@ public partial class MainWindow
         _viewer.ParticipantsChanged += message => Dispatcher.BeginInvoke(() => UpdateParticipants(message));
         _viewer.CursorMoved += message => Dispatcher.BeginInvoke(() => ShowViewerCursor(message));
         RequireTotpCheckBox.IsChecked = UnattendedAccessStore.IsEnabled && UnattendedAccessStore.RequiresTotp;
-        WindowIdentityTextBlock.Text = $"GallineroDesk {UpdateService.DisplayVersion} · {_settings.DisplayName}";
+        WindowIdentityTextBlock.Text = $"Remoto {UpdateService.DisplayVersion} · {_settings.DisplayName}";
         Closing += DesktopWindow_Closing;
         Closed += (_, _) => { _floatingChat?.Exit(); _tray?.Dispose(); _localPointerTracker?.Dispose(); };
         Closed += (_, _) => { _fileBrowser?.Close(); _transfersWindow?.Close(); foreach (var child in _sessionWindows.ToArray()) { child._exitApplication = true; if (!child._windowClosed) child.Close(); } };
@@ -54,13 +54,13 @@ public partial class MainWindow
         _tray = new System.Windows.Forms.NotifyIcon
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application,
-            Text = "GallineroDesk · disponible en tu red", Visible = true
+            Text = "Remoto · disponible en tu red", Visible = true
         };
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Abrir GallineroDesk", null, (_, _) => Dispatcher.Invoke(RestoreMainWindow));
+        menu.Items.Add("Abrir Remoto", null, (_, _) => Dispatcher.Invoke(RestoreMainWindow));
         menu.Items.Add("Mostrar u ocultar chat", null, (_, _) => Dispatcher.Invoke(ToggleFloatingChat));
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Salir de GallineroDesk", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+        menu.Items.Add("Salir de Remoto", null, (_, _) => Dispatcher.Invoke(ExitApplication));
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreMainWindow);
     }
@@ -72,7 +72,7 @@ public partial class MainWindow
         if (!_exitApplication && !_applyingUpdate && _tray is not null && _settings.CloseToTray)
         {
             e.Cancel = true; Hide();
-            ToastWindow.Notify("GallineroDesk sigue disponible", "Puedes recibir conexiones y mensajes con la ventana cerrada. Para terminar el programa usa Salir en la bandeja.", "Abrir", RestoreMainWindow);
+            ToastWindow.Notify("Remoto sigue disponible", "Puedes recibir conexiones y mensajes con la ventana cerrada. Para terminar el programa usa Salir en la bandeja.", "Abrir", RestoreMainWindow);
             return;
         }
         if (_shutdownPrepared) return;

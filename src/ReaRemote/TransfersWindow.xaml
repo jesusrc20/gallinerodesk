@@ -1,7 +1,7 @@
 <Window x:Class="ReaRemote.TransfersWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Transferencias · GallineroDesk" Width="1000" Height="520" MinWidth="760" MinHeight="360" Background="{StaticResource WindowBrush}">
+ Title="Transferencias · Remoto" Width="1000" Height="520" MinWidth="760" MinHeight="360" Background="{StaticResource WindowBrush}">
  <Grid Margin="24"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <DockPanel Margin="0,0,0,18"><Button Content="Limpiar finalizadas" DockPanel.Dock="Right" Click="ClearCompleted_Click" Style="{StaticResource SecondaryButton}"/><StackPanel><TextBlock Text="Transferencias" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Archivos y carpetas de tus sesiones activas" Margin="0,5,0,0" Foreground="{StaticResource MutedBrush}"/></StackPanel></DockPanel>
   <DataGrid x:Name="TransfersGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="{StaticResource CardBrush}">

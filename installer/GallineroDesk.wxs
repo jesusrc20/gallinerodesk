@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="GallineroDesk" Manufacturer="GallineroDesk" Version="$(var.ProgramVersion)"
+  <Package Name="Remoto" Manufacturer="Remoto" Version="$(var.ProgramVersion)"
            UpgradeCode="D4A24510-25A7-4C35-9325-0F7E64BA68D2" Scope="perUser" Language="3082" Codepage="1252">
-    <MajorUpgrade DowngradeErrorMessage="Ya tienes instalada una version mas reciente de GallineroDesk." />
+    <MajorUpgrade DowngradeErrorMessage="Ya tienes instalada una version mas reciente de Remoto." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="GallineroDeskIcon" SourceFile="$(var.ProgramIcon)" />
     <Property Id="ARPPRODUCTICON" Value="GallineroDeskIcon" />
@@ -12,9 +12,9 @@
         <Directory Id="INSTALLFOLDER" Name="GallineroDesk">
           <Component Id="ApplicationComponent" Guid="B4240346-B12A-43A0-AEA0-06421F3E9C14">
             <File Id="GallineroDeskExecutable" Source="$(var.ProgramExe)">
-              <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="GallineroDesk"
+              <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Remoto"
                         WorkingDirectory="INSTALLFOLDER" Icon="GallineroDeskIcon" Advertise="no" />
-              <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="GallineroDesk"
+              <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Remoto"
                         WorkingDirectory="INSTALLFOLDER" Icon="GallineroDeskIcon" Advertise="no" />
             </File>
             <RegistryValue Root="HKCU" Key="Software\GallineroDesk\Installer" Name="InstallDirectory"
@@ -27,7 +27,7 @@
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder" />
     <StandardDirectory Id="ProgramMenuFolder" />
-    <Feature Id="MainFeature" Title="GallineroDesk" Level="1">
+    <Feature Id="MainFeature" Title="Remoto" Level="1">
       <ComponentRef Id="ApplicationComponent" />
     </Feature>
   </Package>

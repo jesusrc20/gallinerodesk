@@ -284,7 +284,7 @@ internal sealed class DemoSession : IAsyncDisposable
         using var wallpaper = new LinearGradientBrush(new Rectangle(0, 0, Width, Height), Color.FromArgb(224, 236, 229), Color.FromArgb(185, 205, 219), 30);
         g.FillRectangle(wallpaper, 0, 0, Width, Height);
         Fill(g, "#FFFFFF", 0, 0, Width, 74);
-        Text(g, "GallineroDesk", 28, 19, 22, "#37352F", true);
+        Text(g, "Remoto", 28, 19, 22, "#37352F", true);
         Text(g, $"PC de prueba  /  {(_displayId == "demo-main" ? "Monitor 1" : "Monitor 2")}", 245, 23, 16, "#787774");
         Fill(g, "#FFF1D6", 1100, 17, 310, 39);
         Text(g, "DEMOSTRACIÓN · SIN OTRA PC", 1118, 27, 13, "#8D5D14", true);
@@ -369,7 +369,7 @@ internal sealed class DemoSession : IAsyncDisposable
         {
             Text(g, "Bienvenido a tu equipo de prueba", x + 32, y + 73, 29, "#37352F", true);
             Text(g, "Explora el control remoto sin necesitar otra computadora.", x + 32, y + 120, 16, "#787774");
-            string[] steps = ["1   Arrastra esta barra superior para mover la ventana.", "2   Abre Notas para probar clics y teclado.", "3   Cambia de monitor o de perfil en GallineroDesk.", "4   Prueba el chat y el archivo de ejemplo desde la barra demo."];
+            string[] steps = ["1   Arrastra esta barra superior para mover la ventana.", "2   Abre Notas para probar clics y teclado.", "3   Cambia de monitor o de perfil en Remoto.", "4   Prueba el chat y el archivo de ejemplo desde la barra demo."];
             for (var i = 0; i < steps.Length; i++) Text(g, steps[i], x + 32, y + 180 + i * 35, 16, "#57564F");
             Button(g, "Probar escritura →", x + 32, y + 340);
             Text(g, "La red, el equipo remoto y sus cifras son simulados.", x + 32, y + 421, 13, "#8D5D14");

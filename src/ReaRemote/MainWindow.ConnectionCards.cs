@@ -218,7 +218,7 @@ public partial class MainWindow
                 try { _reachableDevices[entry.Code] = await LocalDiscovery.FindAsync(entry.Code, _localConnectionCancellation.Token, timeout: TimeSpan.FromMilliseconds(450)) is not null; }
                 finally { limit.Release(); }
             }));
-            _networkScanStatus = _networkDevices.Count == 0 ? "No se encontraron equipos. Actualiza GallineroDesk en las otras PCs y activa «Disponible en la red local»." : $"{_networkDevices.Count} equipo(s) detectado(s) · Selecciona uno para conectar · Se actualiza cada 15 segundos";
+            _networkScanStatus = _networkDevices.Count == 0 ? "No se encontraron equipos. Actualiza Remoto en las otras PCs y activa «Disponible en la red local»." : $"{_networkDevices.Count} equipo(s) detectado(s) · Selecciona uno para conectar · Se actualiza cada 15 segundos";
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { _networkScanStatus = "No se pudo buscar en la red: " + error.Message; }

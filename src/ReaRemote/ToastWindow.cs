@@ -36,8 +36,8 @@ internal sealed class ToastWindow : Window
         var stack = new StackPanel(); surface.Child = stack; Content = surface;
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         var close = SmallButton("×", "Cerrar aviso"); close.Click += (_, _) => Close(); DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
-        header.Children.Add(new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/GallineroDeskLogo.png")), Width = 20, Height = 20, Margin = new Thickness(0, 0, 7, 0), HorizontalAlignment = HorizontalAlignment.Left });
-        header.Children.Add(new TextBlock { Text = "GallineroDesk", Foreground = Brushes.WhiteSmoke, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/RemotoLogo.png")), Width = 20, Height = 20, Margin = new Thickness(0, 0, 7, 0), HorizontalAlignment = HorizontalAlignment.Left });
+        header.Children.Add(new TextBlock { Text = "Remoto", Foreground = Brushes.WhiteSmoke, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
         stack.Children.Add(header);
         stack.Children.Add(new TextBlock { Text = title, Foreground = error ? Brushes.LightPink : Brushes.WhiteSmoke, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         stack.Children.Add(new TextBlock { Text = description, Foreground = new SolidColorBrush(Color.FromRgb(228, 228, 234)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0), FontSize = 13, MaxHeight = 180 });
